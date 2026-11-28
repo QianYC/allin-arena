@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { listModels, routeOf } from './ai.js';
 import { IMG_EXT, scanArt } from './game.js';
+import { SIZINGS, STYLE_KEYS, STYLE_PRESETS } from './style.js';
 
 const MIME_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
 const KEY_RE = /^[a-z0-9_-]{1,32}$/i;
@@ -77,8 +78,22 @@ export function createSettingsApi({ root, publicDir, config, game, log, savePath
       providerKeys[name] = Boolean(p.apiKey);
       if ('apiKey' in p) p.apiKey = '';
     }
-    const art = Object.fromEntries((c.ai ?? []).filter((a) => a.key).map((a) => [a.key, scanArt(publicDir, a, c.stickers)]));
-    return { ok: true, config: c, hasApiKey, providerKeys, art, maxAi: MAX_AI, file: fs.existsSync(target) ? 'config.json' : 'config.example.json' };
+    const library = loadLibrary();
+    const art = Object.fromEntries([...(c.ai ?? []), ...library].filter((a) => a.key).map((a) => [a.key, scanArt(publicDir, a, c.stickers)]));
+    return { ok: true, config: c, hasApiKey, providerKeys, art, library, maxAi: MAX_AI, file: fs.existsSync(target) ? 'config.json' : 'config.example.json' };
+  }
+
+  // Default characters (characters.json; else the shipped example roster): the settings page adds them back
+  // with one click and can reset a character to them.
+  function loadLibrary() {
+    for (const file of [path.join(root, 'characters.json'), path.join(root, 'config.example.json')]) {
+      try {
+        const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const list = j.characters ?? j.ai;
+        if (Array.isArray(list) && list.length) return list.filter((a) => isPlainObject(a) && a.key && a.name && a.model);
+      } catch {}
+    }
+    return [];
   }
 
   function validate(next) {
@@ -134,6 +149,16 @@ export function createSettingsApi({ root, publicDir, config, game, log, savePath
       for (let n = 2; keys.has(a.key); n++) a.key = `${base}-${n}`;
       keys.add(a.key);
       if (!a.reasoning) delete a.reasoning;
+      // Playing style: a known preset plus optional 0–1 overrides and a sizing habit.
+      if (a.style && typeof a.style === 'object') {
+        const st = { preset: STYLE_PRESETS[a.style.preset] ? a.style.preset : 'balanced' };
+        for (const k of STYLE_KEYS) {
+          const v = Number(a.style[k]);
+          if (a.style[k] !== undefined && a.style[k] !== null && a.style[k] !== '' && Number.isFinite(v)) st[k] = Math.max(0, Math.min(1, v));
+        }
+        if (SIZINGS[a.style.sizing]) st.sizing = a.style.sizing;
+        a.style = st;
+      } else delete a.style;
     });
     return next;
   }

@@ -186,3 +186,57 @@ export function nextTilt(prev, { lostShare = 0, badBeat = false, susceptibility 
   if (lostShare >= 0.35 || badBeat) t = Math.min(1, t + susceptibility * (0.5 + Math.min(lostShare, 1) * 0.5) + (badBeat ? susceptibility * 0.3 : 0));
   return t < 0.05 ? 0 : t;
 }
+// ---------------------------------------------------------------- opponent stats
+// From the finished-hand records: per seat — hands dealt, VPIP, PFR, aggression, how often it reaches showdown.
+// These are the numbers AIs can query (get_player_stats) and the stats panel shows.
+export function computeTableStats(records) {
+  const stats = new Map();
+  const seat = (n) => {
+    if (!stats.has(n)) stats.set(n, { hands: 0, vpip: 0, pfr: 0, bet: 0, raise: 0, call: 0, sawFlop: 0, showdown: 0, wonAtShowdown: 0, won: 0 });
+    return stats.get(n);
+  };
+  for (const rec of records ?? []) {
+    const dealt = new Set();
+    const vpip = new Set();
+    const pfr = new Set();
+    const sawFlop = new Set();
+    for (const e of rec.log ?? []) {
+      dealt.add(e.seat);
+      if (e.street === 'preflop') {
+        if (e.action === 'raise' || e.action === 'bet') { vpip.add(e.seat); pfr.add(e.seat); }
+        else if (e.action === 'call') vpip.add(e.seat);
+      } else {
+        sawFlop.add(e.seat);
+        if (e.action === 'bet') seat(e.seat).bet++;
+        else if (e.action === 'raise') seat(e.seat).raise++;
+        else if (e.action === 'call') seat(e.seat).call++;
+      }
+    }
+    const winners = new Set((rec.result?.pots ?? []).flatMap((p) => p.winners ?? []));
+    const showdown = new Set((rec.result?.reveals ?? []).map((r) => r.seat));
+    for (const s of dealt) {
+      const st = seat(s);
+      st.hands++;
+      if (vpip.has(s)) st.vpip++;
+      if (pfr.has(s)) st.pfr++;
+      if (sawFlop.has(s)) st.sawFlop++;
+      if (showdown.has(s)) { st.showdown++; if (winners.has(s)) st.wonAtShowdown++; }
+      if (winners.has(s)) st.won++;
+    }
+  }
+  const out = {};
+  for (const [s, st] of stats) {
+    const h = st.hands || 1;
+    const calls = st.call || 1;
+    out[s] = {
+      hands: st.hands,
+      vpip: Math.round((st.vpip / h) * 100),
+      pfr: Math.round((st.pfr / h) * 100),
+      aggression: Number(((st.bet + st.raise) / calls).toFixed(2)),
+      sawFlopPct: Math.round((st.sawFlop / h) * 100),
+      wtsd: Math.round((st.showdown / Math.max(1, st.sawFlop)) * 100),
+      won: st.won,
+    };
+  }
+  return out;
+}

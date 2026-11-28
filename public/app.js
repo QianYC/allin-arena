@@ -871,7 +871,7 @@ function renderStart(s) {
       <div class="info">
         <div class="nm">${esc(p.name)}</div>
         <div class="tt">${esc(p.title ?? '')}</div>
-        <div class="md">${esc(p.model ?? '')}</div>
+        <div class="md">${esc(p.model ?? '')}${s.stylePresets?.[p.style?.preset] ? ` · 🎲${esc(s.stylePresets[p.style.preset].label)}` : ''}</div>
         ${p.persona ? `<div class="ps">${esc(p.persona)}</div>` : ''}
       </div>
     </div>`;
@@ -1006,7 +1006,8 @@ function bindScene(s, stage = $('stage'), tip = $('sceneTip'), tipHtml = persona
 function personaTip(img) {
   const p = S.players[Number(img.dataset.seat)];
   const isDealer = img.classList.contains('croupier');
-  return `<div class="nm" style="color:${col(p.color, '#fff')}">${esc(p.name)} <span>${esc(p.title ?? '')}${isDealer ? ' · 今晚的荷官' : ''}</span></div><div class="md">${esc(p.model ?? '')}</div>${p.persona ? `<div class="ps">${esc(p.persona)}</div>` : ''}`;
+  const st = S?.stylePresets?.[p.style?.preset];
+  return `<div class="nm" style="color:${col(p.color, '#fff')}">${esc(p.name)} <span>${esc(p.title ?? '')}${isDealer ? ' · 今晚的荷官' : ''}</span></div><div class="md">${esc(p.model ?? '')}</div>${st ? `<div class="ps"><b>🎲 牌风：${esc(st.label)}</b> — ${esc(st.desc)}</div>` : ''}${p.persona ? `<div class="ps">${esc(p.persona)}</div>` : ''}`;
 }
 
 // Make the cast cards as large as the window allows: try 1–3 rows and keep the biggest card size.
@@ -1054,7 +1055,9 @@ function renderStats(s) {
     { tokens: { input: 0, output: 0, reasoning: 0, cached: 0 }, calls: 0, decisions: 0, tools: 0 },
   );
   const acts = (a) => ['fold', 'check', 'call', 'raise'].map((x) => a[x] ?? 0).join(' / ');
-  const tools = (t) => (t.get_latest_round || t.get_history_rounds ? `${t.get_latest_round ?? 0} / ${t.get_history_rounds ?? 0}` : '—');
+  const tools = (t) => (t.get_latest_round || t.get_history_rounds || t.get_player_stats ? `${t.get_latest_round ?? 0} / ${t.get_history_rounds ?? 0} / ${t.get_player_stats ?? 0}` : '—');
+  const styleName = (p) => s.stylePresets?.[p?.style?.preset]?.label ?? '';
+  const ts = (p) => (p ? s.tableStats?.[p.seat] : null);
   // Your own row says 你: the host is the stats id 'human'; a LAN guest is matched by name.
   const myName = s.you >= 0 ? s.players[s.you]?.name : null;
   const row = (r) => {
@@ -1065,27 +1068,28 @@ function renderStats(s) {
       .map(([key, v]) => `${PURPOSE[key] ?? key}：${v.calls} 次，输入 ${fmt(v.input)} / 输出 ${fmt(v.output)}`)
       .join('\n');
     return `<tr class="${human ? 'human' : ''}">
-      <td class="who"><span class="dot" style="background:${col(p?.color, human ? '#388bfd' : '#8b949e')}"></span><b>${esc(mine ? '你' : r.name)}</b><small>${esc(r.model ?? (human ? '真人' : ''))}</small></td>
+      <td class="who"><span class="dot" style="background:${col(p?.color, human ? '#388bfd' : '#8b949e')}"></span><b>${esc(mine ? '你' : r.name)}</b><small>${esc(r.model ?? (human ? '真人' : ''))}</small>${styleName(p) ? `<span class="style-tag">${esc(styleName(p))}</span>` : ''}${p?.tilt > 0.15 ? `<span class="tilt-tag" title="上头程度 ${Math.round(p.tilt * 100)}%">🔥上头</span>` : ''}</td>
       <td class="num">${human ? '—' : r.decisions}</td>
       <td class="num" title="${esc(purposes)}">${human ? '—' : `${r.calls}${r.failedCalls ? ` <span class="bad">(${r.failedCalls} 失败)</span>` : ''}`}</td>
-      <td class="num" title="查本手 / 查历史（共看了 ${r.historyHands} 手）">${human ? '—' : tools(r.toolCalls)}</td>
+      <td class="num" title="查本手 / 查历史（共看了 ${r.historyHands} 手）/ 查对手数据">${human ? '—' : tools(r.toolCalls)}</td>
       <td class="num">${human ? '—' : kfmt(r.tokens.input)}${r.tokens.cached ? `<small>缓存 ${kfmt(r.tokens.cached)}</small>` : ''}</td>
       <td class="num">${human ? '—' : kfmt(r.tokens.output)}${r.tokens.reasoning ? `<small>思考 ${kfmt(r.tokens.reasoning)}</small>` : ''}</td>
       <td class="bar">${human ? '' : `<div style="width:${(tot(r) / max) * 100}%;background:${col(p?.color, '#58a6ff')}"></div>`}</td>
       <td class="num">${human || !r.decisions ? '—' : `${(r.thinkMs / r.decisions / 1000).toFixed(1)}s`}</td>
       <td class="num">${human ? '—' : r.fallbacks || 0}</td>
       <td class="num">${acts(r.actions)}</td>
+      <td class="num" title="入池率 / 翻牌前加注率 / 翻牌后激进度 / 摊牌率（共 ${ts(p)?.hands ?? 0} 手）">${ts(p)?.hands ? `${ts(p).vpip}% / ${ts(p).pfr}% / ${ts(p).aggression} / ${ts(p).wtsd}%` : '—'}</td>
       <td class="num">${r.says} / ${r.emotes} / ${r.sideline}</td>
     </tr>`;
   };
   $('statsSub').textContent = ` · 第 ${s.handNo} 手 · ${rows.filter((r) => r.kind === 'ai').length} 个 AI · 共 ${fmt(sum.calls)} 次模型调用、${kfmt(sum.tokens.input + sum.tokens.output)} tokens`;
   $('statsBody').innerHTML = rows.length
     ? `<table class="stats">
-      <tr><th>角色</th><th>决策</th><th>模型调用</th><th>工具<br><small>本手/历史</small></th><th>输入 tokens</th><th>输出 tokens</th><th></th><th>平均思考</th><th>托管</th><th>弃/过/跟/加</th><th>发言/表情/场外</th></tr>
+      <tr><th>角色</th><th>决策</th><th>模型调用</th><th>工具<br><small>本手/历史/对手</small></th><th>输入 tokens</th><th>输出 tokens</th><th></th><th>平均思考</th><th>托管</th><th>弃/过/跟/加</th><th>入池/加注/激进/摊牌</th><th>发言/表情/场外</th></tr>
       ${rows.map(row).join('')}
-      <tr class="total"><td><b>合计</b></td><td class="num">${sum.decisions}</td><td class="num">${sum.calls}</td><td class="num">${sum.tools}</td><td class="num">${kfmt(sum.tokens.input)}<small>缓存 ${kfmt(sum.tokens.cached)}</small></td><td class="num">${kfmt(sum.tokens.output)}${sum.tokens.reasoning ? `<small>思考 ${kfmt(sum.tokens.reasoning)}</small>` : ''}</td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr class="total"><td><b>合计</b></td><td class="num">${sum.decisions}</td><td class="num">${sum.calls}</td><td class="num">${sum.tools}</td><td class="num">${kfmt(sum.tokens.input)}<small>缓存 ${kfmt(sum.tokens.cached)}</small></td><td class="num">${kfmt(sum.tokens.output)}${sum.tokens.reasoning ? `<small>思考 ${kfmt(sum.tokens.reasoning)}</small>` : ''}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
     </table>
-    <p class="snote">「模型调用」是和模型的往返次数（一次决策里每调用一轮工具就多一轮），鼠标移上去能看到按用途拆分：打牌决策、场外互动、结算台词、快速发言。统计从这一局开始累计，开新局清零。</p>`
+    <p class="snote">「模型调用」是和模型的往返次数（一次决策里每调用一轮工具就多一轮），鼠标移上去能看到按用途拆分：打牌决策、场外互动、结算台词、快速发言。「入池/加注/激进/摊牌」是实际打出来的牌风：入池率高 = 松，加注率高 = 凶，激进度 > 1 = 下注多于跟注。统计从这一局开始累计，开新局清零。</p>`
     : '<p class="muted">这一局还没有数据，打几手再来看。</p>';
 }
 $('statsBtn').onclick = () => {

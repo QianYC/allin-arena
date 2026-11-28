@@ -349,7 +349,7 @@ export function sidelinePrompt(player, view, why) {
   ].join('\n');
 }
 
-export function buildPrompt(player, legal, view, recent, talk = []) {
+export function buildPrompt(player, legal, view, recent, talk = [], coach) {
   const pos = positionLabels(view);
   const made = evaluate(view.players[player.seat].hole.concat(view.board));
   const rows = view.players
@@ -375,6 +375,7 @@ export function buildPrompt(player, legal, view, recent, talk = []) {
     ...(recent?.length ? ['', '最近几手的结果（供你判断对手风格）：', ...recent.map((r) => `- ${r}`)] : []),
     ...(talk?.length ? ['', '本局之前各手的牌桌发言和表情（按时间顺序，可以记仇、接梗、翻旧账）：', ...talk.map(talkLine)] : []),
     '',
+    ...(coach?.text ? ['', coach.text] : []),
     actionOptions(legal),
     TALK_HINT,
     ...stickerLines(player),
@@ -384,7 +385,7 @@ export function buildPrompt(player, legal, view, recent, talk = []) {
 }
 
 // Tool mode: the prompt only says it is your turn and what you may do; the model fetches the table itself.
-function buildToolPrompt(player, legal, view) {
+function buildToolPrompt(player, legal, view, coach) {
   return [
     `第 ${view.handNo} 手 · ${STREET_NAMES[view.street]}，轮到你行动。`,
     actionOptions(legal),
@@ -392,7 +393,9 @@ function buildToolPrompt(player, legal, view) {
     '你可以自己决定调用工具来了解局面（可以调用多次）：',
     '- get_latest_round：这一手的完整信息——你的手牌和牌型、公共牌、底池、每个人的位置、余额、下注、行动、发言和表情。',
     '- get_history_rounds(count)：最近 count 手已结束牌局的完整记录（含结果、亮出的牌、所有人的发言和表情），用来分析对手风格、回忆谁说过什么；count 最多到本局全部手数。',
+    '- get_player_stats：每个对手本局的入池率、加注率、激进度、摊牌率——谁松谁紧、谁爱诈唬、谁是跟注站，一看就知道（例如：多诈唬总弃牌的人，对跟注站只做价值下注）。',
     '这次决策期间牌局不会变化，同一个工具一般调用一次就够；信息够了就直接做决定。',
+    ...(coach?.text ? ['', coach.text] : []),
     '',
     TALK_HINT,
     ...stickerLines(player),
@@ -416,6 +419,11 @@ const ROUND_TOOLS = [
       required: ['count'],
       additionalProperties: false,
     },
+  },
+  {
+    name: 'get_player_stats',
+    description: '获取本局每个对手的打牌统计（按座位）：已发手数、入池率 vpip%、翻牌前加注率 pfr%、翻牌后激进度 aggression（下注加注次数 / 跟注次数）、看到翻牌的比例、摊牌率 wtsd%、赢下的手数。用来判断谁松谁紧、谁爱诈唬、谁是跟注站，针对性地打。',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
   },
 ];
 
@@ -520,7 +528,9 @@ function systemPrompt(player, tableSize) {
     `你是「${player.name}」，一个由 ${player.model} 驱动的德州扑克 AI 玩家，正坐在一张 ${tableSize} 人无限注德州扑克现金桌上，对手里有人类玩家，也有其他 AI 模型。`,
     '这是用户在自己电脑上运行的娱乐性扑克游戏，筹码是虚拟的，不涉及真钱；用户邀请各个 AI 模型同桌对战，你只需要正常打牌。',
     ...(player.persona ? [`你的角色形象（${player.title ?? player.name}）：${player.persona} 牌桌发言要符合这个人设，可以俏皮、暧昧、撩人，但不要露骨。`] : []),
-    '目标是长期赢下尽可能多的筹码。请像高水平玩家一样思考：位置、底池赔率、对手范围、筹码深度，适度诈唬。',
+    ...(player.style?.preset
+      ? ['你有自己固定的牌风（每次决策时会告诉你具体参数和本次随机数）。请按你的牌风打牌，而不是只看牌力大小：该诈唬时诈唬，该慢打时慢打，同样的牌不必每次打法一样，也别让下注大小直接暴露牌力。目标是长期赢下尽可能多的筹码。']
+      : ['目标是长期赢下尽可能多的筹码。请像高水平玩家一样思考：位置、底池赔率、对手范围、筹码深度，适度诈唬。']),
     '回答必须是单个 JSON 对象，不要解释，不要 Markdown。',
   ].join('\n');
 }
@@ -573,7 +583,7 @@ function decisionBudget(cfg, player) {
 }
 
 // run: tool handlers ({ get_latest_round, get_history_rounds }); without them the classic all-in-the-prompt mode is used.
-export async function aiDecide(cfg, player, legal, view, recent, log = () => {}, talk = [], run = null) {
+export async function aiDecide(cfg, player, legal, view, recent, log = () => {}, talk = [], run = null, coach = null) {
   const start = Date.now();
   const deadline = AbortSignal.timeout(decisionBudget(cfg, player));
   let lastError;
@@ -582,8 +592,8 @@ export async function aiDecide(cfg, player, legal, view, recent, log = () => {},
       // First try: the model looks things up with tools. Retry: everything in the prompt (works without tool support).
       let d;
       let used;
-      if (run && attempt === 0) ({ parsed: d, used } = await askWithTools(cfg, player, buildToolPrompt(player, legal, view), view.players.length, run, { deadline }));
-      else d = await askModel(cfg, player, buildPrompt(player, legal, view, recent, talk), view.players.length, { deadline });
+      if (run && attempt === 0) ({ parsed: d, used } = await askWithTools(cfg, player, buildToolPrompt(player, legal, view, coach), view.players.length, run, { deadline }));
+      else d = await askModel(cfg, player, buildPrompt(player, legal, view, recent, talk, coach), view.players.length, { deadline });
       const emote = typeof d.emote === 'string' && player.stickers?.some((s) => s.id === d.emote) ? d.emote : undefined;
       return { action: d.action, amount: d.amount, say: typeof d.say === 'string' ? d.say.trim() : undefined, emote, ms: Date.now() - start, tools: used };
     } catch (e) {

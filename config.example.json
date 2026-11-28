@@ -77,6 +77,9 @@
         "win": "She laughs elegantly, hiding her mouth behind her open book, the other hand fanning out five playing cards (a royal flush); a neat stack of poker chips and a few sunflower petals at her feet; one eye closed in a teasing wink.",
         "lose": "She has sunk to her knees, her book dropped and playing cards scattered around her, cheeks flushed, biting her lip with a flustered, embarrassed look, hiding half her face behind her hand.",
         "seat": "An elegant black-and-gold high-collar evening dress with long black satin gloves. She sits upright, one gloved hand gracefully pushing a small stack of poker chips forward, the other holding her closed book; a confident, refined ojou-sama smile."
+      },
+      "style": {
+        "preset": "tag"
       }
     },
     {
@@ -97,6 +100,9 @@
         "win": "She holds a winning hand of cards to her chest like a love letter, reciting a poem with a soft wink, a quill tucked behind her ear, rose petals and a couple of poker chips drifting around her.",
         "lose": "She sits on the floor among scattered poem pages, smiling through embarrassed teary eyes and covering her blushing cheek with her hand.",
         "seat": "A cozy cream knit cardigan over a burnt-orange blouse, her long braid over one shoulder with the small flower. She rests her chin on one hand with a dreamy smile, a quill tucked behind her ear, two playing cards held loosely in the other hand."
+      },
+      "style": {
+        "preset": "trapper"
       }
     },
     {
@@ -117,6 +123,9 @@
         "win": "Tsundere victory: arms crossed, chin raised, turning her face away with a smug little smile and a blush, holding a single ace of spades between two fingers; a short stack of chips beside her boots.",
         "lose": "She stomps one foot with an angry pout and a bright red blush, clutching her notebook, daisy hairclip knocked askew, a tiny comic puff of steam above her head.",
         "seat": "A casual oversized cream hoodie with orange stripes and her daisy hairclip. She leans forward on both forearms, peeking under the corner of her two cards with a competitive little pout and a faint blush."
+      },
+      "style": {
+        "preset": "station"
       }
     },
     {
@@ -136,6 +145,9 @@
         "win": "The greedy white dragon girl proudly hugs a huge pile of gold poker chips, wings spread wide, tail wagging happily, a sparkle in her eyes and a satisfied grin.",
         "lose": "She sits slumped beside an empty chip tray, wings drooping, tail limp on the floor, cheeks puffed in a sulky pout with comic tears in her eyes.",
         "seat": "A white-and-silver qipao-style dress with soft cloud embroidery, wings slightly spread. She hugs a big pile of gold poker chips to her chest with a greedy, happy grin, tail curled beside her."
+      },
+      "style": {
+        "preset": "bigpot"
       }
     },
     {
@@ -155,6 +167,9 @@
         "win": "Cool and composed, she ticks a box on her clipboard with a slight confident smirk, wings folded, a tidy tower of poker chips beside her, one hand on her hip.",
         "lose": "She is down on one knee, her clipboard cracked, gritting her teeth with an annoyed blush and a glare, a strand of hair across her face.",
         "seat": "A sleek black blazer over a dark top. She sits calmly with arms folded, studying the table with a cool analytical look."
+      },
+      "style": {
+        "preset": "balanced"
       }
     },
     {
@@ -175,6 +190,9 @@
         "win": "She rests her big axe on her shoulder and laughs triumphantly with a fang showing, the other hand pointing teasingly at the viewer, poker chips raining around her.",
         "lose": "She sits on the ground hugging her knees beside her broken axe, twin tails messy, gown hem dusty, pouting angrily with teary eyes as if shouting \"that was not fair!\"",
         "seat": "A red-and-black gothic punk jacket with silver studs over a black top, twin tails with ribbons. She leans back with a cocky fang-showing grin, flicking a single poker chip into the air with her thumb."
+      },
+      "style": {
+        "preset": "maniac"
       }
     },
     {
@@ -195,6 +213,9 @@
         "win": "She raises her glowing brass astrolabe while constellations light up around her like a crown, a calm triumphant smile, a neat tower of poker chips floating in starlight beside her.",
         "lose": "She sits on the floor with her star-map cape tangled, the astrolabe rolled away, a few dim falling stars around her, cheeks flushed with a sulky pout, looking away.",
         "seat": "An elegant midnight-blue evening dress with a modest high neckline, sheer starry sleeves and silver constellation embroidery. She holds two playing cards close to her face, peeking at them with a sly, knowing smile."
+      },
+      "style": {
+        "preset": "mystic"
       }
     },
     {
@@ -217,7 +238,10 @@
         "lose": "She sits on the floor hugging an empty rice bowl, whale tail drooping, apron rumpled, pouting with teary eyes as if saying \"at this point, let us just eat\".",
         "seat": "Her black-and-white maid dress with a white apron and a small whale hairpin. She rests her chin on the table edge pose with a lazy, sleepy smile, a small bowl of white rice next to her cards, whale tail curling behind her chair."
       },
-      "reasoning": "low"
+      "reasoning": "low",
+      "style": {
+        "preset": "nit"
+      }
     },
     {
       "key": "dsflash",
@@ -238,6 +262,9 @@
         "win": "She dashes forward with a victory fist pump, scattering poker chips like sparks, a speed-line blur behind her, grinning with one fang.",
         "lose": "She has tripped and sits on the floor, headband slipping over one eye, cards scattered, whale tail limp, pouting and insisting it was \"strategy\".",
         "seat": "Her blue-and-white track jacket with the lightning emblem and sporty headband. She leans forward eagerly, already sliding a stack of chips ahead with a cheeky grin, cards slapped face-down under her other hand."
+      },
+      "style": {
+        "preset": "lag"
       }
     }
   ],

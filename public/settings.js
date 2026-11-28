@@ -6,6 +6,7 @@ let draft = null;
 let art = {};
 let hasApiKey = false;
 let maxAi = 9;
+let library = []; // default characters (characters.json) that can be added back or restored
 let models = [];
 let providerModels = {}; // extra providers (llm.providers): name -> model ids
 let tab = 'game';
@@ -14,6 +15,44 @@ let dirty = false; // unsaved changes in the draft
 const jobs = {}; // key -> {id, stage, status}
 // Sticker ids become file names (same rule as the server) and keys of config.stickers.
 const STICKER_ID_RE = /^[^\\/:*?"<>|.\s][^\\/:*?"<>|.]{0,39}$/;
+// Playing styles (mirrors src/style.js STYLE_PRESETS): preset name, label, description, slider keys.
+const STYLE_PRESETS = {
+  tag: { vpip: 0.2, pfr: 0.75, agg: 0.7, bluff: 0.12, cbet: 0.65, slow: 0.1, call: 0.25, risk: 0.4, tilt: 0.1, label: '紧凶', desc: '只玩好牌，但一出手就主动加注；很少诈唬' },
+  trapper: { vpip: 0.26, pfr: 0.45, agg: 0.45, bluff: 0.15, cbet: 0.45, slow: 0.55, call: 0.45, risk: 0.5, tilt: 0.2, label: '陷阱型', desc: '强牌爱慢打、过牌加注，喜欢设套' },
+  station: { vpip: 0.45, pfr: 0.2, agg: 0.2, bluff: 0.08, cbet: 0.3, slow: 0.2, call: 0.85, risk: 0.55, tilt: 0.5, label: '跟注站', desc: '不服输，烂牌也爱跟到底，很难被诈唬走' },
+  bigpot: { vpip: 0.32, pfr: 0.6, agg: 0.75, bluff: 0.25, cbet: 0.6, slow: 0.15, call: 0.5, risk: 0.7, tilt: 0.4, label: '贪婪大底池', desc: '爱抢底池、爱超额下注，强牌一定把底池做大' },
+  balanced: { vpip: 0.24, pfr: 0.7, agg: 0.6, bluff: 0.3, cbet: 0.6, slow: 0.25, call: 0.35, risk: 0.5, tilt: 0.05, label: '平衡型', desc: '价值下注和诈唬按比例混着来，最难读' },
+  mystic: { vpip: 0.33, pfr: 0.5, agg: 0.55, bluff: 0.35, cbet: 0.5, slow: 0.35, call: 0.45, risk: 0.5, tilt: 0.25, label: '随机神秘型', desc: '按「星象」做混合策略，同样的牌这次跟、下次加' },
+  maniac: { vpip: 0.62, pfr: 0.7, agg: 0.9, bluff: 0.55, cbet: 0.85, slow: 0.05, call: 0.55, risk: 0.9, tilt: 0.8, label: '疯子', desc: '极松极凶，频繁诈唬、加注和全下' },
+  nit: { vpip: 0.14, pfr: 0.6, agg: 0.35, bluff: 0.12, cbet: 0.4, slow: 0.2, call: 0.2, risk: 0.3, tilt: 0.15, label: '紧弱摸鱼', desc: '大多数时候弃牌，只玩很强的牌，偶尔憋个大诈唬' },
+  lag: { vpip: 0.4, pfr: 0.75, agg: 0.8, bluff: 0.4, cbet: 0.75, slow: 0.05, call: 0.4, risk: 0.85, tilt: 0.6, label: '松凶推土机', desc: '出手快、玩得多、爱先手全下施压' },
+};
+const STYLE_SLIDERS = [
+  ['vpip', '入池范围（玩前 x% 的起手牌）'],
+  ['pfr', '加注比例（入池时主动加注的比例）'],
+  ['agg', '激进度'],
+  ['bluff', '诈唬频率（没牌时偷池）'],
+  ['cbet', '翻牌持续下注'],
+  ['slow', '强牌慢打倾向'],
+  ['call', '跟注倾向（牌差也跟）'],
+  ['risk', '冒险程度（愿意全下）'],
+  ['tilt', '情绪化（输大池后容易上头）'],
+];
+const SIZINGS = { small: '小额试探（1/3–1/2 池）', standard: '标准（2/3 池）', overbet: '超额下注（1–1.5 池）', mixed: '大小混用' };
+function styleBlock(i) {
+  const st = draft.ai[i].style ?? {};
+  const preset = STYLE_PRESETS[st.preset] ?? STYLE_PRESETS.balanced;
+  const val = (k) => st[k] ?? preset[k] ?? 0.5;
+  const opts = Object.entries(STYLE_PRESETS).map(([k, v]) => `<option value="${k}" ${(st.preset ?? 'balanced') === k ? 'selected' : ''}>${v.label} — ${v.desc}</option>`).join('');
+  const sliders = STYLE_SLIDERS.map(([k, label]) => `<label class="stslider"><span>${label} <b class="rval">${Math.round(val(k) * 100)}%</b></span><input type="range" min="0" max="100" step="5" value="${Math.round(val(k) * 100)}" data-bind="ai.${i}.style.${k}" data-type="number" data-range="1"></label>`).join('');
+  return `<details class="gen" open><summary>🎲 牌风（她怎么打牌）</summary>
+    <div class="sgrid"><label class="sf wide">预设牌风<select data-bind="ai.${i}.style.preset">${opts}</select><small>${esc(preset?.desc ?? '')}</small></label></div>
+    <div class="sgrid">${sliders}</div>
+    ${select('下注习惯', `ai.${i}.style.sizing`, Object.entries(SIZINGS).map(([k, v]) => [k, v]), '')}
+    <small>滑块 0–100，是相对预设的覆盖值；改回「预设」会恢复该预设的默认参数。</small>
+  </details>`;
+}
+
 
 async function api(url, body, opts = {}) {
   const r = await fetch(url, body === undefined ? opts : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), ...opts });
@@ -157,6 +196,7 @@ function aiCard(a, i) {
         <button type="button" data-move="-1" ${i === 0 ? 'disabled' : ''} title="上移">↑</button>
         <button type="button" data-move="1" ${i === draft.ai.length - 1 ? 'disabled' : ''} title="下移">↓</button>
         <button type="button" data-toggle>${expanded ? '收起' : '人设与形象 ▾'}</button>
+        ${library.some((c) => c.key === a.key) ? '<button type="button" data-reset title="恢复成默认角色的设置（模型、人设、牌风、生成提示词等）">↺</button>' : ''}
         <button type="button" class="danger" data-remove title="移除这个 AI" ${draft.ai.length <= 1 ? 'disabled' : ''}>✕</button>
       </div>
     </div>
@@ -168,6 +208,7 @@ function aiCard(a, i) {
         ${field('美术目录 key', `ai.${i}.key`, { hint: `public/characters/${esc(k)}/`, attrs: 'pattern="[a-z0-9_-]+"' })}
       </div>
       ${field('人设（写进系统提示词，决定说话风格）', `ai.${i}.persona`, { type: 'textarea', attrs: 'rows="4"' })}
+      ${styleBlock(i)}
       <div class="arts">
         ${artSlot(a, 'portrait', '立绘')}
         ${artSlot(a, 'win', '胜利')}
@@ -204,7 +245,17 @@ const jobHtml = (job) =>
   `<div class="job ${esc(job.status)}">${job.status === 'running' ? '<span class="thinking-dots">生成中</span>' : job.status === 'done' ? '✓ 完成' : '✗ 失败'} · ${esc(job.stage)}${job.last ? ` · ${esc(job.last)}` : ''}</div>`;
 
 function aiTab() {
-  return `<div class="aitop"><b>${draft.ai.length}</b> 个 AI（最多 ${maxAi}）<button type="button" id="addAi" ${draft.ai.length >= maxAi ? 'disabled' : ''}>＋ 添加 AI</button></div>
+  const inRoster = new Set(draft.ai.map((a) => a.key));
+  const free = library.filter((c) => !inRoster.has(c.key));
+  const full = draft.ai.length >= maxAi;
+  const libBtns = free
+    .map((c) => {
+      const pic = art[c.key]?.portrait;
+      return `<button type="button" class="libadd" data-lib="${esc(c.key)}" ${full ? 'disabled' : ''} title="${esc(c.title ?? '')} · ${esc(c.model)}">${pic ? `<img src="${esc(pic)}" alt="">` : `<span>${esc(c.avatar ?? '🤖')}</span>`}${esc(c.name)}</button>`;
+    })
+    .join('');
+  return `<div class="aitop"><b>${draft.ai.length}</b> 个 AI（最多 ${maxAi}）<button type="button" id="addAi" ${full ? 'disabled' : ''}>＋ 空白角色</button></div>
+    ${free.length ? `<div class="libbar"><span class="muted">从默认角色添加：</span>${libBtns}</div>` : library.length ? '<div class="libbar muted">默认角色都已在阵容里。</div>' : ''}
     ${draft.ai.map(aiCard).join('')}`;
 }
 
@@ -257,8 +308,13 @@ function render() {
   body.querySelectorAll('[data-bind]').forEach((el) => {
     el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', () => {
       const t = el.dataset.type;
-      const v = t === 'bool' ? el.checked : t === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value;
+      let v = t === 'bool' ? el.checked : t === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value;
+      if (el.dataset.range) v = Number(el.value) / 100; // sliders show 0–100, the style stores 0–1
       set(draft, el.dataset.bind, v);
+      if (el.dataset.range) {
+        const rv = el.closest('.stslider')?.querySelector('.rval');
+        if (rv) rv.textContent = `${el.value}%`;
+      }
       if (/^ai\.\d+\.name$/.test(el.dataset.bind)) {
         const i = Number(el.dataset.bind.split('.')[1]);
         if (draft.ai[i]._new) draft.ai[i].key = slug(v, i);
@@ -272,6 +328,20 @@ function render() {
       if (st) st[el.dataset.stkkey] = el.value;
       markDirty();
     });
+  });
+  body.querySelectorAll('select[data-bind]').forEach((el) => {
+    if (/^ai\.\d+\.style\.preset$/.test(el.dataset.bind)) {
+      el.addEventListener('change', () => {
+        const base = el.dataset.bind.replace(/\.preset$/, '');
+        set(draft, el.dataset.bind, el.value);
+        // Clear the numeric overrides: the new preset's defaults take over.
+        const obj = get(draft, base);
+        for (const k of STYLE_SLIDERS.map(([k]) => k)) delete obj[k];
+        obj.sizing = undefined;
+        markDirty();
+        render();
+      });
+    }
   });
   body.querySelectorAll('select[data-model]').forEach((el) => {
     el.addEventListener('change', () => {
@@ -328,6 +398,13 @@ function bindActions(body) {
         render();
       }),
     );
+    card.querySelector('[data-reset]')?.addEventListener('click', () => {
+      const def = library.find((c) => c.key === a.key);
+      if (!def || !confirm(`把 ${a.name} 恢复成默认设置？（模型、人设、牌风等会被覆盖）`)) return;
+      draft.ai[i] = { ...structuredClone(def), art: structuredClone(def.art ?? {}), style: structuredClone(def.style ?? { preset: 'balanced' }) };
+      markDirty();
+      render();
+    });
     card.querySelector('[data-remove]')?.addEventListener('click', () => {
       if (!confirm(`移除 ${a.name}？（美术文件不会删除）`)) return;
       draft.ai.splice(i, 1);
@@ -370,9 +447,20 @@ function bindActions(body) {
       }),
     );
   });
+  body.querySelectorAll('[data-lib]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const def = library.find((c) => c.key === b.dataset.lib);
+      if (!def || draft.ai.length >= maxAi) return;
+      if (def.provider && !draft.llm?.providers?.[def.provider]) return status(`${def.name} 需要模型提供方「${def.provider}」，先在「模型接口」里配置`, true);
+      draft.ai.push({ ...structuredClone(def), art: structuredClone(def.art ?? {}), style: structuredClone(def.style ?? { preset: 'balanced' }) });
+      open = draft.ai.length - 1;
+      markDirty();
+      render();
+    }),
+  );
   $('addAi')?.addEventListener('click', () => {
     const i = draft.ai.length;
-    draft.ai.push({ _new: true, key: `ai${i + 1}`, name: `AI ${i + 1}`, model: models[0] ?? '', avatar: '🤖', color: '#58a6ff', title: '', persona: '成年人，……', art: {} });
+    draft.ai.push({ _new: true, key: `ai${i + 1}`, name: `AI ${i + 1}`, model: models[0] ?? '', avatar: '🤖', color: '#58a6ff', title: '', persona: '成年人，……', art: {}, style: { preset: 'balanced' } });
     open = i;
     markDirty();
     render();
@@ -505,10 +593,14 @@ export async function openSettings(startTab, openIndex) {
   if (!r.ok) return alert(r.error ?? '读取配置失败');
   draft = r.config;
   draft.stickers ??= {};
-  for (const a of draft.ai) a.art ??= {};
+  for (const a of draft.ai) {
+    a.art ??= {};
+    a.style ??= { preset: 'balanced' };
+  }
   art = r.art;
   hasApiKey = r.hasApiKey;
   maxAi = r.maxAi;
+  library = r.library ?? [];
   dirty = false;
   $('settingsModal').classList.remove('hidden');
   status(r.file === 'config.example.json' ? '当前使用默认配置，保存后会写入 config.json' : '');

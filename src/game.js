@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cardLabel, shuffle } from './cards.js';
 import { aiDecide, askModel, describeAction, onUsage, positionLabels, quickReplies, shownName, sidelinePrompt } from './ai.js';
+import { coachAdvice, computeTableStats, nextTilt, STYLE_PRESETS } from './style.js';
 import { Table } from './engine.js';
 import { historyRound, latestRound } from './rounds.js';
 
@@ -218,6 +219,7 @@ export class Game extends EventEmitter {
         eliminatedHand: p.eliminatedHand,
         eliminatedBy: p.eliminatedBy,
         peakStack: p.peakStack,
+        tilt: p.tilt ?? 0,
       })),
     };
     try {
@@ -262,6 +264,7 @@ export class Game extends EventEmitter {
           eliminatedHand: p.eliminatedHand,
           eliminatedBy: p.eliminatedBy,
           peakStack: p.peakStack ?? p.stack,
+          tilt: p.tilt ?? 0,
           sittingOut: p.sittingOut || t.players[i].sittingOut || undefined,
         }),
       );
@@ -319,6 +322,7 @@ export class Game extends EventEmitter {
     this.table = table;
     for (const p of this.table.players) {
       p.out = null;
+      p.tilt = 0;
       p.buyIns = 1;
       p.handsWon = 0;
       p.handsPlayed = 0;
@@ -510,6 +514,38 @@ export class Game extends EventEmitter {
     }
   }
 
+  // ---------------------------------------------------------------- 牌风 / 情绪 / 对手数据
+  // Opponent stats for get_player_stats (and the stats panel): the finished hands of this game so far.
+  playerStats(selfSeat) {
+    const raw = computeTableStats(this.handHistory);
+    const out = {};
+    for (const p of this.table.players) {
+      const r = raw[p.seat] ?? { hands: 0, vpip: 0, pfr: 0, aggression: 0, sawFlopPct: 0, wtsd: 0, won: 0 };
+      const entry = { name: p.seat === 0 ? shownName(p.name, true) : p.name, ...r };
+      if (p.seat === selfSeat) entry.isYou = true;
+      out[p.seat] = entry;
+    }
+    if (selfSeat >= 0) delete out[selfSeat];
+    return out;
+  }
+
+  // After each hand: tilt grows when a character lost a lot (or lost a showdown with a strong hand).
+  updateTilt(result) {
+    const t = this.table;
+    const winners = new Set((result.pots ?? []).flatMap((x) => x.winners ?? []));
+    const shown = (result.reveals ?? []).map((r) => r.seat);
+    for (const p of t.players) {
+      if (p.kind !== 'ai' || !p.inHand) continue;
+      const style = STYLE_PRESETS[p.style?.preset];
+      if (!style) continue;
+      const start = this.startStacks?.[p.seat];
+      const lostShare = start && start > 0 ? Math.max(0, (start - p.stack) / start) : 0;
+      const bestHand = shown.includes(p.seat) && (result.reveals ?? []).find((r) => r.seat === p.seat)?.hand;
+      const badBeat = Boolean(bestHand && !winners.has(p.seat));
+      p.tilt = nextTilt(p.tilt, { lostShare, badBeat, susceptibility: style.tilt });
+    }
+  }
+
   trimTalk() {
     const max = Number(this.config.talkMemory ?? TALK_MEMORY);
     if (max > 0 && this.talk.length > max) this.talk.splice(0, this.talk.length - max);
@@ -597,8 +633,10 @@ export class Game extends EventEmitter {
                 const n = Math.max(1, Math.min(all.length, Math.floor(Number(count) || 1)));
                 return { totalFinishedHands: all.length, returned: Math.min(n, all.length), rounds: all.slice(-n).map((r) => historyRound(r, p.seat)) };
               },
+              get_player_stats: () => this.playerStats(p.seat),
             };
-      const d = await aiDecide(this.config.llm, p, legal, view, this.recent.slice(-5), this.log, earlier, run);
+      const coach = coachAdvice(p, legal, view, { tilt: p.tilt ?? 0 });
+      const d = await aiDecide(this.config.llm, p, legal, view, this.recent.slice(-5), this.log, earlier, run, coach);
       if (current()) {
         const st = this.statFor(p);
         st.decisions++;
@@ -903,6 +941,7 @@ export class Game extends EventEmitter {
     for (const p of t.players) p.peakStack = Math.max(p.peakStack ?? 0, p.stack);
     this.recent.push(this.summarize(result));
     if (this.recent.length > 20) this.recent.shift();
+    this.updateTilt(result);
     if (this.eliminationMode()) this.eliminate(result);
     // A copy of the log: sideline lines that arrive after the hand ended must not change the record.
     const rec = { game: this.gameId, hand: h.no, board: h.board.slice(), log: h.log.slice(), result, ...this.historyExtras() };
@@ -1238,6 +1277,8 @@ export class Game extends EventEmitter {
       handNo: t.handNo,
       smallBlind: t.smallBlind,
       serverNow: Date.now(),
+      tableStats: this.playerStats(-1),
+      stylePresets: Object.fromEntries(Object.entries(STYLE_PRESETS).map(([key, v]) => [key, { label: v.label, desc: v.desc }])),
       stats: Object.values(this.stats ?? {}),
       scene: this.scene ?? null,
       blindLevel: this.blinds?.level ?? 1,
@@ -1268,6 +1309,8 @@ export class Game extends EventEmitter {
         seatArt: p.media?.seat,
         dealerArt: p.media?.dealer,
         koArt: p.media?.ko,
+        style: p.style ?? null,
+        tilt: p.tilt ?? 0,
         portraitPos: p.portraitPos,
         persona: p.kind === 'ai' ? p.persona : undefined,
         key: p.kind === 'ai' ? p.key : undefined,
