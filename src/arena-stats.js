@@ -327,6 +327,8 @@ export function buildSummary(records, meta = {}, { prices, tournaments, outageSh
   return { meta: { ...meta, generatedAt: new Date().toISOString() }, totals, players, highlights: highlights(players), tournaments: tours.map((t) => ({ idx: t.idx, hands: t.hands, places: t.places })) };
 }
 
+// YYYY-MM-DD in the local time zone of whoever builds the report.
+const localDate = (iso) => (iso ? new Date(iso).toLocaleDateString('sv-SE') : '');
 const cell = (x, suffix = '') => (x == null ? '—' : `${x}${suffix}`);
 
 export function leaderboardMarkdown(summary) {
@@ -355,7 +357,7 @@ export function leaderboardMarkdown(summary) {
     '',
     '### 对局设置 / Run settings',
     '',
-    `- 日期：${(meta.startedAt ?? summary.meta?.generatedAt ?? '').slice(0, 10)}（生成于 ${summary.meta?.generatedAt ?? ''}）`,
+    `- 日期：${localDate(meta.startedAt ?? summary.meta?.generatedAt)}（生成于 ${summary.meta?.generatedAt ?? ''}）`,
     `- 运行 ID：\`${meta.runId ?? '—'}\``,
     `- 模式：${meta.mode === 'tournament' ? '锦标赛（淘汰到只剩一人，重复多场）' : `现金桌${meta.reset === false ? '（筹码延续，输光自动补码）' : '（每手开始时所有人筹码重置为起始筹码）'}`}；盲注 ${meta.blinds ?? '—'}，起始筹码 ${meta.startingStack ?? '—'}`,
     `- 手数：${hands}${totals.tournaments ? `，锦标赛 ${totals.tournaments} 场` : ''}${totals.excludedHands ? `（另有 ${totals.excludedHands} 手因模型接口故障、大量决策由程序代打而不计入）` : ''}`,

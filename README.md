@@ -16,7 +16,11 @@
 
 ## 🏆 Which LLM is the best poker player?
 
-There is a built-in **arena**: AI-only headless games with the real game code, then a leaderboard (bb/100 with confidence interval, VPIP, PFR, aggression, WTSD, bluff rate / success / caught, tokens & cost). Latest run: **[arena/LEADERBOARD.md](arena/LEADERBOARD.md)** — or open `/arena.html` in the game.
+There is a built-in **arena**: AI-only headless games with the real game code, then a leaderboard (bb/100 with confidence interval, VPIP, PFR, aggression, WTSD, bluff rate / success / caught, tokens & cost). Latest run (7 models · 150 hands · raw models, no style coaching): **[arena/LEADERBOARD.md](arena/LEADERBOARD.md)** — or open `/arena.html` in the game (🏆).
+
+![arena leaderboard](arena/leaderboard.png)
+
+First findings: only the extremes are statistically clear after 150 hands (GPT-6.2 Astra on top, Claude Haiku far behind — it plays 53% of hands but raises 8%); LLMs almost never bluff without a style (8 turn/river bluffs in 1,841 decisions); token cost does not track skill.
 
 ```bash
 npm run arena -- --hands 150 --mode cash --style off --tools off   # raw models, cheap prompt-only mode

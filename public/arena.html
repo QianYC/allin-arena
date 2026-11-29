@@ -74,6 +74,7 @@
     const fmtTok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n ?? 0));
     const pct = (x) => (x == null ? '—' : `${x}%`);
     const sec = (ms) => (ms == null ? '—' : `${(ms / 1000).toFixed(1)}s`);
+    const localDate = (iso) => (iso ? new Date(iso).toLocaleDateString('sv-SE') : '');
     const src = new URLSearchParams(location.search).get('src') || '/arena/latest.json';
 
     function face(p, chars) {
@@ -88,7 +89,7 @@
       const { meta = {}, totals = {}, players = [], highlights = [] } = s;
       const chars = meta.chars ?? {};
       const n = players.length;
-      document.getElementById('meta').innerHTML = `<b>${n}</b> 个模型 · <b>${totals.hands}</b> 手 · ${meta.mode === 'tournament' ? '锦标赛' : '现金桌'} · 牌风 ${meta.style === 'on' ? '开' : '关'} · ${esc((meta.startedAt ?? '').slice(0, 10))}`;
+      document.getElementById('meta').innerHTML = `<b>${n}</b> 个模型 · <b>${totals.hands}</b> 手 · ${meta.mode === 'tournament' ? '锦标赛' : '现金桌'} · 牌风 ${meta.style === 'on' ? '开' : '关'} · ${esc(localDate(meta.startedAt))}`;
       const span = Math.max(1, ...players.flatMap((p) => [Math.abs(p.bb100 ?? 0), ...(p.ci95 ?? []).map(Math.abs)]));
       const x = (v) => 50 + (v / span) * 48; // percent across the bar, 0 in the middle
       const rows = players
@@ -158,7 +159,7 @@
             ${totals.costUSD != null ? `<span class="ar-chip">估算费用 <b>$${totals.costUSD}</b></span>` : ''}
             <span class="ar-chip">回退 <b>${totals.fallbacks ?? 0}/${totals.decisions ?? 0}</b></span>
             <span class="ar-chip">用时 <b>${Math.round((totals.wallMs ?? 0) / 60000)} 分钟</b></span>
-            <span class="ar-chip">日期 <b>${esc((meta.startedAt ?? s.meta?.generatedAt ?? '').slice(0, 10))}</b></span>
+            <span class="ar-chip">日期 <b>${esc(localDate(meta.startedAt ?? s.meta?.generatedAt))}</b></span>
           </div>
         </div>
         <div class="ar-card"><h2>排行榜 <small>按 bb/100（每 100 手赢多少个大盲）排序 · 细线是 95% 置信区间，跨过中线说明还分不出高下</small></h2>${rows}</div>

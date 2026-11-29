@@ -30,7 +30,11 @@
 
 ## 🏆 哪个大模型最会打德扑？
 
-内置**大模型擂台**：用真实的游戏代码让 AI 们自己打，跑完生成排行榜——每百手盈利（bb/100，带置信区间）、入池率、加注率、激进度、摊牌率、诈唬率 / 成功率 / 被抓次数、token 和成本。最新结果见 **[arena/LEADERBOARD.md](arena/LEADERBOARD.md)**，游戏里打开 `/arena.html`（右上角 🏆 擂台）也能看。
+内置**大模型擂台**：用真实的游戏代码让 AI 们自己打，跑完生成排行榜——每百手盈利（bb/100，带置信区间）、入池率、加注率、激进度、摊牌率、诈唬率 / 成功率 / 被抓次数、token 和成本。最新一轮（7 个模型 · 150 手 · 裸模型、不给牌风提示）见 **[arena/LEADERBOARD.md](arena/LEADERBOARD.md)**，游戏里打开 `/arena.html`（右上角 🏆 擂台）也能看。
+
+![擂台排行榜](arena/leaderboard.png)
+
+初步结论：150 手只能分出两头——GPT-6.2 Astra 第一，Claude Haiku 垫底（入池 53% 却只有 8% 加注，摊牌只赢 18%）；不给牌风时大模型几乎不诈唬（1841 次决策里转牌 / 河牌诈唬只有 8 次）；花的 token 多少和打得好坏没关系。
 
 ```bash
 npm run arena -- --hands 150 --mode cash --style off --tools off   # 裸模型、只用提示词的省钱模式
