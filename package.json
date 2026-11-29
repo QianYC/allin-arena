@@ -1,5 +1,5 @@
 {
-  "name": "holdem-ai",
+  "name": "allin-arena",
   "version": "1.0.0",
   "description": "Local No-Limit Texas Hold'em: you (and LAN friends) vs 1-9 LLM-driven characters, with personas, stickers, table talk, procedural BGM and optional Slack play.",
   "license": "MIT",
@@ -10,7 +10,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/QianYC/holdem-ai.git"
+    "url": "https://github.com/QianYC/allin-arena.git"
   },
   "scripts": {
     "start": "node src/server.js",

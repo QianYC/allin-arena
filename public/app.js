@@ -148,7 +148,7 @@ function render(s) {
   const subtitle = humans > 1 ? `${humans} 位真人 vs ${s.players.length - humans} 个 AI` : `你 vs ${s.players.length - 1} 个 AI`;
   if ($('brandSub').textContent !== subtitle) {
     $('brandSub').textContent = subtitle;
-    document.title = `德州扑克 · ${subtitle}`;
+    document.title = `All-in Arena · ${subtitle}`;
   }
   const n = s.players.length;
   $('meta').innerHTML = s.handNo
@@ -905,7 +905,7 @@ function renderStart(s) {
           <div class="scene-tip hidden" id="sceneTip"></div>
         </div>
         <div class="scene-top">
-          <div class="start-title">♠♥ 德州扑克 ♦♣</div>
+          <div class="start-title">♠♥ All-in Arena ♦♣</div>
           <div class="start-sub">${humans.length > 1 ? `${humans.length} 位真人` : '你'} vs ${ais.length} 个 AI · ${blinds}${dealer ? ` · 今晚的荷官：${esc(dealer.name)}` : ''}</div>
         </div>
         <div class="scene-bottom">
@@ -918,7 +918,7 @@ function renderStart(s) {
   } else {
     el.innerHTML = `
     <div class="start-inner">
-      <div class="start-title">♠♥ 德州扑克 ♦♣</div>
+      <div class="start-title">♠♥ All-in Arena ♦♣</div>
       <div class="start-sub">${humans.length > 1 ? `${humans.length} 位真人` : '你'} vs ${ais.length} 个 AI · ${blinds}</div>
       <div class="cast-grid">${ais.map(card).join('')}</div>
       ${humans.length > 1 ? `<div class="start-humans">真人玩家：${humans.map((p) => esc(nameOf(p))).join('、')}</div>` : ''}

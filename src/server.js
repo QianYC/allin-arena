@@ -291,7 +291,7 @@ function listen(host = wantedHost()) {
       server.off('error', fail);
       boundHost = host;
       binding = false;
-      log(`holdem-ai listening on http://${host}:${PORT}${host === '0.0.0.0' ? `  LAN: ${lanUrls().join(' ')}` : ''}  (${config.ai.map((a) => a.model).join(', ')})`);
+      log(`All-in Arena listening on http://${host}:${PORT}${host === '0.0.0.0' ? `  LAN: ${lanUrls().join(' ')}` : ''}  (${config.ai.map((a) => a.model).join(', ')})`);
       if (!started && slack) {
         slack.saveState();
         slack.registerWithRetry();

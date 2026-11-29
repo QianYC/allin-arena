@@ -1,4 +1,4 @@
-# 🃏 Hold'em AI — 你 vs 一桌大模型的德州扑克
+# 🃏 All-in Arena — 你 vs 一桌大模型的德州扑克
 
 [English](README.md) · **中文**
 
@@ -73,8 +73,8 @@ npm run arena -- report                                            # 根据跑�
 ## 🚀 快速开始
 
 ```bash
-git clone https://github.com/QianYC/holdem-ai.git
-cd holdem-ai
+git clone https://github.com/QianYC/allin-arena.git
+cd allin-arena
 npm start            # 打开 http://127.0.0.1:3095（Windows 可以双击 start.cmd）
 ```
 

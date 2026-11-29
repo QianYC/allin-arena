@@ -1,4 +1,4 @@
-# 🃏 Hold'em AI — Texas Hold'em vs a table of LLMs
+# 🃏 All-in Arena — Texas Hold'em vs a table of LLMs
 
 **English** · [中文](README.zh-CN.md)
 
@@ -45,8 +45,8 @@ npm run arena -- report                                            # rebuild the
 ## 🚀 Quick start
 
 ```bash
-git clone https://github.com/QianYC/holdem-ai.git
-cd holdem-ai
+git clone https://github.com/QianYC/allin-arena.git
+cd allin-arena
 npm start            # http://127.0.0.1:3095  (Windows: double-click start.cmd)
 ```
 

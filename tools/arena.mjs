@@ -99,7 +99,7 @@ const runFile = path.join(OUT, `${runId}.jsonl`);
 const previous = readJsonl(runFile);
 if (previous.length && !args.resume) throw new Error(`${path.relative(ROOT, runFile)} already exists: pass --resume to continue it or --run <new id>`);
 const oldMeta = previous.find((r) => r.type === 'meta');
-const configPath = path.resolve(args.config ?? oldMeta?.configPath ?? [path.join(ROOT, 'config.json'), path.join(ROOT, 'config.example.json')].find((p) => fs.existsSync(p)));
+const configPath = args.config ? path.resolve(args.config) : oldMeta?.configPath ? path.resolve(ROOT, oldMeta.configPath) : path.resolve([path.join(ROOT, 'config.json'), path.join(ROOT, 'config.example.json')].find((p) => fs.existsSync(p)));
 const userCfg = JSON.parse(fs.readFileSync(configPath, 'utf8')); // read only, never written
 
 // Settings: a resumed run keeps its own (only --hands may grow).
@@ -150,7 +150,7 @@ Object.assign(cfg, {
 settings.startingStack = startingStack;
 settings.blinds = `${cfg.smallBlind}/${cfg.bigBlind}${tour && cfg.handsPerLevel ? `（每 ${cfg.handsPerLevel} 手升盲）` : ''}`;
 settings.models = Object.fromEntries(cfg.ai.map((a) => [a.key, a.model]));
-settings.configPath = configPath;
+settings.configPath = path.relative(ROOT, configPath); // relative: run files get published, local paths should not
 // For the web page: how each character looks (portraits are web paths under public/).
 settings.chars = Object.fromEntries(
   cfg.ai.map((a) => {

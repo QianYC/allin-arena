@@ -29,7 +29,7 @@
       "grok": "grok-4.7",
       "astra": "gpt-6.2-astra"
     },
-    "configPath": "C:\\Users\\qyc\\OneDrive\\文档\\deepseek-harness\\default-workspace\\holdem-ai\\config.json",
+    "configPath": "config.json",
     "chars": {
       "opus": {
         "name": "Opus",

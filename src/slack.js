@@ -539,7 +539,7 @@ export class SlackMirror {
     const g = this.game;
     const s = g.state();
     const lineup = this.seating();
-    const text = `*♠♥ 德州扑克 · 你 vs ${s.players.length - 1} 个 AI ♦♣*\n盲注 ${s.smallBlind}/${s.bigBlind}，起始筹码 ${fmt(s.startingStack)}\n${lineup}\n本地网页：http://127.0.0.1:${this.port}  （网页和 Slack 同步，哪边操作都行）\n👇 牌局在这个线程里进行`;
+    const text = `*♠♥ All-in Arena · 你 vs ${s.players.length - 1} 个 AI ♦♣*\n盲注 ${s.smallBlind}/${s.bigBlind}，起始筹码 ${fmt(s.startingStack)}\n${lineup}\n本地网页：http://127.0.0.1:${this.port}  （网页和 Slack 同步，哪边操作都行）\n👇 牌局在这个线程里进行`;
     const oldTurn = this.turnMsg;
     const oldNext = this.nextMsg;
     this.turnMsg = null;
