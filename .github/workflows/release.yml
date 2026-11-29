@@ -1,0 +1,157 @@
+name: Release
+
+# Push a tag like v1.2.3 (or run manually with a tag) to publish:
+#   - allin-arena-<tag>.zip                      app only (needs Node.js >= 22)
+#   - allin-arena-<tag>-windows-x64.zip          with a bundled Node.js runtime: unzip, double-click start.cmd
+#   - allin-arena-<tag>-linux-x64.tar.gz         with a bundled Node.js runtime: ./start.sh
+#   - allin-arena-<tag>-macos-arm64.tar.gz       with a bundled Node.js runtime: ./start.sh
+#   - allin-arena-<tag>-macos-x64.tar.gz
+#   - Docker image ghcr.io/<owner>/allin-arena:<version> and :latest (linux/amd64, linux/arm64)
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to (re)build, e.g. v1.0.0'
+        required: true
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  BUNDLED_NODE_MAJOR: '24'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+
+  packages:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Check the tag matches package.json
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "v$v" = "$TAG" ] || { echo "package.json version $v does not match tag $TAG"; exit 1; }
+      - name: Build packages
+        run: |
+          set -euo pipefail
+          NAME="allin-arena-$TAG"
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
+          # App files: everything tracked except files marked export-ignore in .gitattributes.
+          APP="$RUNNER_TEMP/app/$NAME"; mkdir -p "$APP"
+          git archive --format=tar HEAD | tar -x -C "$APP"
+          chmod +x "$APP/start.sh"
+          (cd "$RUNNER_TEMP/app" && zip -qr "$OUT/$NAME.zip" "$NAME")
+
+          NODEVER=$(curl -fsSL https://nodejs.org/dist/index.json | jq -r --arg m "v$BUNDLED_NODE_MAJOR." '[.[] | select(.version | startswith($m))][0].version')
+          echo "Bundling Node.js $NODEVER"
+          bundle() { # $1 = node dist platform (win-x64 / linux-x64 / darwin-arm64 / darwin-x64), $2 = package suffix
+            local dir="$RUNNER_TEMP/pkg-$2/$NAME"; rm -rf "$RUNNER_TEMP/pkg-$2"; mkdir -p "$dir"
+            cp -a "$APP/." "$dir/"
+            if [ "$1" = "win-x64" ]; then
+              curl -fsSL -o "$RUNNER_TEMP/node.zip" "https://nodejs.org/dist/$NODEVER/node-$NODEVER-win-x64.zip"
+              unzip -q "$RUNNER_TEMP/node.zip" -d "$RUNNER_TEMP/node-$2"
+              mkdir -p "$dir/runtime"
+              cp "$RUNNER_TEMP/node-$2/node-$NODEVER-win-x64/node.exe" "$RUNNER_TEMP/node-$2/node-$NODEVER-win-x64/LICENSE" "$dir/runtime/"
+              (cd "$RUNNER_TEMP/pkg-$2" && zip -qr "$OUT/$NAME-$2.zip" "$NAME")
+            else
+              curl -fsSL "https://nodejs.org/dist/$NODEVER/node-$NODEVER-$1.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+              mkdir -p "$dir/runtime/bin"
+              cp "$RUNNER_TEMP/node-$NODEVER-$1/bin/node" "$dir/runtime/bin/"
+              cp "$RUNNER_TEMP/node-$NODEVER-$1/LICENSE" "$dir/runtime/"
+              tar -czf "$OUT/$NAME-$2.tar.gz" -C "$RUNNER_TEMP/pkg-$2" "$NAME"
+            fi
+          }
+          bundle win-x64 windows-x64
+          bundle linux-x64 linux-x64
+          bundle darwin-arm64 macos-arm64
+          bundle darwin-x64 macos-x64
+          (cd "$OUT" && sha256sum * > SHA256SUMS.txt)
+          ls -lh "$OUT"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+          echo "NODEVER=$NODEVER" >> "$GITHUB_ENV"
+      - name: Smoke-test the Linux package
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP" && mkdir smoke && tar -xzf "$OUT/allin-arena-$TAG-linux-x64.tar.gz" -C smoke
+          cd "smoke/allin-arena-$TAG"
+          HOLDEM_PORT=3196 ./runtime/bin/node src/server.js & 
+          for i in $(seq 1 30); do
+            if ./runtime/bin/node -e "fetch('http://127.0.0.1:3196/state').then(r=>r.json()).then(s=>process.exit(s.players?.length?0:1),()=>process.exit(1))"; then echo ok; exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Release notes
+        run: |
+          IMAGE="ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/allin-arena"
+          {
+            echo "## Download / 下载"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| **Windows** | \`allin-arena-$TAG-windows-x64.zip\` → unzip → double-click \`start.cmd\` (Node.js included / 已内置 Node.js) |"
+            echo "| **macOS** (Apple Silicon / Intel) | \`allin-arena-$TAG-macos-arm64.tar.gz\` / \`-macos-x64.tar.gz\` → \`./start.sh\` |"
+            echo "| **Linux** | \`allin-arena-$TAG-linux-x64.tar.gz\` → \`./start.sh\` |"
+            echo "| **Docker** | \`docker run -d -p 127.0.0.1:3095:3095 -v allin-arena:/data $IMAGE:${TAG#v}\` |"
+            echo "| **Node.js ≥ 22 already installed** | \`allin-arena-$TAG.zip\` → \`npm start\` |"
+            echo
+            echo "Then open http://127.0.0.1:3095 — the setup wizard lets you bring your own key (OpenAI / OpenRouter / Anthropic / DeepSeek), use Ollama, or try the no-key demo. 打开后按向导选择接入方式：自带 Key、Ollama 本地模型，或免 Key 体验。"
+            echo
+            echo "Bundled runtime: Node.js $NODEVER. Checksums: \`SHA256SUMS.txt\`."
+            echo
+          } > "$RUNNER_TEMP/notes.md"
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT"/* --clobber
+          else
+            gh release create "$TAG" "$OUT"/* --title "All-in Arena $TAG" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes --verify-tag
+          fi
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Image name
+        run: |
+          echo "IMAGE=ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/allin-arena" >> "$GITHUB_ENV"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=All-in Arena — Texas Hold'em vs a table of LLMs
+            org.opencontainers.image.licenses=MIT

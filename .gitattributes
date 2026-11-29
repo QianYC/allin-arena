@@ -3,3 +3,12 @@
 *.webp binary
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+
+# Not shipped in release packages (git archive)
+docs/** export-ignore
+test/** export-ignore
+tools/dev/** export-ignore
+arena/results/** export-ignore
+.github/** export-ignore
+.dockerignore export-ignore
+*.sh text eol=lf

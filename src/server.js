@@ -15,8 +15,10 @@ const PUBLIC = path.join(ROOT, 'public');
 const DATA = process.env.HOLDEM_DATA ?? path.join(ROOT, 'data');
 fs.mkdirSync(DATA, { recursive: true });
 
-// config.json is your local copy (git-ignored); config.example.json is the shipped default.
-const CONFIG_PATH = process.env.HOLDEM_CONFIG ?? [path.join(ROOT, 'config.json'), path.join(ROOT, 'config.example.json')].find((p) => fs.existsSync(p));
+// config.json is your local copy (git-ignored); config.example.json is the shipped default. HOLDEM_CONFIG moves
+// config.json elsewhere (e.g. a Docker volume); until it exists the example is used and saves go there.
+const SAVE_PATH = process.env.HOLDEM_CONFIG ?? path.join(ROOT, 'config.json');
+const CONFIG_PATH = [SAVE_PATH, path.join(ROOT, 'config.example.json')].find((p) => fs.existsSync(p));
 const config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
 const PORT = Number(process.env.HOLDEM_PORT ?? config.port ?? 3095);
 
@@ -30,8 +32,7 @@ function log(...parts) {
 }
 process.on('unhandledRejection', (e) => log('unhandledRejection', String(e?.stack ?? e)));
 
-const game = new Game(config, { log, dataDir: DATA, configPath: CONFIG_PATH, publicDir: PUBLIC });
-const SAVE_PATH = process.env.HOLDEM_CONFIG ?? path.join(ROOT, 'config.json');
+const game = new Game(config, { log, dataDir: DATA, configPath: CONFIG_PATH, savePath: SAVE_PATH, publicDir: PUBLIC });
 const settingsApi = createSettingsApi({
   root: ROOT,
   publicDir: PUBLIC,
@@ -58,10 +59,13 @@ game.on('action', ({ entry, player }) => {
 // The host is whoever uses the server's own machine (loopback). LAN players identify with the token their
 // browser generated and registered through /api/join; everyone else just watches.
 const isLoopback = (addr) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(addr);
+// In a container the host's browser arrives through the bridge network, not loopback: HOLDEM_TRUST_ALL_CLIENTS=1
+// (set by the Docker image) treats every client as the host — publish the port on 127.0.0.1 only.
+const TRUST_ALL = process.env.HOLDEM_TRUST_ALL_CLIENTS === '1';
 
 function viewerOf(req, url) {
   const token = String(req.headers['x-player'] ?? url.searchParams.get('player') ?? '');
-  const host = isLoopback(req.socket.remoteAddress) && url.searchParams.get('as') !== 'guest';
+  const host = (TRUST_ALL || isLoopback(req.socket.remoteAddress)) && url.searchParams.get('as') !== 'guest';
   if (host) return { host: true, token: '', seat: 0 };
   return { host: false, token, seat: game.seatOfToken(token) };
 }
@@ -86,6 +90,9 @@ function allowedHost(header) {
     if (Date.now() - lanHostsCache.at > 10000) lanHostsCache = { at: Date.now(), hosts: lanAddresses() };
     names.push(...lanHostsCache.hosts, ...(Array.isArray(config.lan.hostnames) ? config.lan.hostnames.map((n) => String(n).toLowerCase()) : []));
   }
+  // Loopback names on any port too: a container or port mapping may publish the game on another port, and a web
+  // page cannot make the browser send Host: localhost for its own domain.
+  if (/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(h)) return true;
   return names.some((n) => withPort(n).includes(h));
 }
 

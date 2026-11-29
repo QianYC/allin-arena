@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (node ${{ matrix.node }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        node: [22, 24, 26]
+        include:
+          - os: windows-latest
+            node: 26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+      - name: Server starts with the shipped example config
+        shell: bash
+        run: |
+          HOLDEM_DATA="$RUNNER_TEMP/data" HOLDEM_CONFIG="$RUNNER_TEMP/data/config.json" HOLDEM_PORT=3195 node src/server.js &
+          for i in $(seq 1 30); do
+            if node -e "fetch('http://127.0.0.1:3195/state').then(r=>r.json()).then(s=>process.exit(s.players?.length?0:1),()=>process.exit(1))"; then
+              echo "server up"; exit 0
+            fi
+            sleep 1
+          done
+          echo "server did not start"; exit 1

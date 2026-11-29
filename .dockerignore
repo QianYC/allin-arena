@@ -1,0 +1,9 @@
+.git
+data
+docs
+arena
+test
+tools
+node_modules
+config.json
+*.log

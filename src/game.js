@@ -74,11 +74,12 @@ const ART_KEYS = ['key', 'title', 'persona', 'avatar', 'color', 'portrait', 'win
 // One table session: the human (seat 0) plus AI seats. Clients (web, Slack) observe `change` /
 // table events and drive the human through act(), nextHand(), rebuy(), newGame().
 export class Game extends EventEmitter {
-  constructor(config, { log = console.log, dataDir, configPath, publicDir } = {}) {
+  constructor(config, { log = console.log, dataDir, configPath, savePath, publicDir } = {}) {
     super();
     this.config = config;
     this.publicDir = publicDir;
     this.configPath = configPath;
+    this.savePath = savePath;
     this.log = log;
     this.dataDir = dataDir;
     this.guests = this.loadGuests();
@@ -883,7 +884,7 @@ export class Game extends EventEmitter {
     // Persist it, or the next hand's config reload would switch it back.
     if (this.configPath) {
       try {
-        const file = path.basename(this.configPath) === 'config.example.json' ? path.join(path.dirname(this.configPath), 'config.json') : this.configPath;
+        const file = this.savePath ?? (path.basename(this.configPath) === 'config.example.json' ? path.join(path.dirname(this.configPath), 'config.json') : this.configPath);
         const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : structuredClone(this.config);
         saved.autoNextHandMs = this.config.autoNextHandMs;
         fs.writeFileSync(file, `${JSON.stringify(saved, null, 2)}\n`);

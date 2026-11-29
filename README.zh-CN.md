@@ -72,6 +72,17 @@ npm run arena -- report                                            # 根据跑�
 
 ## 🚀 快速开始
 
+**下载发行版**——不用装 Node.js：[Releases](https://github.com/QianYC/allin-arena/releases/latest)
+
+| | |
+|---|---|
+| **Windows** | `allin-arena-<版本>-windows-x64.zip` → 解压 → 双击 `start.cmd` |
+| **macOS** | `allin-arena-<版本>-macos-arm64.tar.gz`（Apple 芯片）/ `-macos-x64.tar.gz` → `./start.sh` |
+| **Linux** | `allin-arena-<版本>-linux-x64.tar.gz` → `./start.sh` |
+| **Docker** | `docker run -d -p 127.0.0.1:3095:3095 -v allin-arena:/data ghcr.io/qianyc/allin-arena`（配置和存档在 `/data`；用宿主机的 Ollama 时地址填 `http://host.docker.internal:11434/v1`） |
+
+**或者从源码运行**（Node.js ≥ 22）：
+
 ```bash
 git clone https://github.com/QianYC/allin-arena.git
 cd allin-arena

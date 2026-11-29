@@ -44,6 +44,17 @@ npm run arena -- report                                            # rebuild the
 
 ## 🚀 Quick start
 
+**Download a release** — no Node.js needed: [Releases](https://github.com/QianYC/allin-arena/releases/latest)
+
+| | |
+|---|---|
+| **Windows** | `allin-arena-<version>-windows-x64.zip` → unzip → double-click `start.cmd` |
+| **macOS** | `allin-arena-<version>-macos-arm64.tar.gz` (Apple Silicon) / `-macos-x64.tar.gz` → `./start.sh` |
+| **Linux** | `allin-arena-<version>-linux-x64.tar.gz` → `./start.sh` |
+| **Docker** | `docker run -d -p 127.0.0.1:3095:3095 -v allin-arena:/data ghcr.io/qianyc/allin-arena` |
+
+**Or from source** (Node.js ≥ 22):
+
 ```bash
 git clone https://github.com/QianYC/allin-arena.git
 cd allin-arena
@@ -60,7 +71,7 @@ On first launch a **setup wizard** asks how to power the table:
 | **Any OpenAI-compatible server** | base URL (+ key): LM Studio, vLLM, Groq, gateways … |
 | **No-key demo** | nothing — characters play their styles with pre-written lines |
 
-The wizard tests the connection, lists the models and assigns them to the characters by family (Claude → Opus/Sonnet/Haiku, GPT → the dragons, …); you can change any of them. Keys stay in your local `config.json` (or use env vars `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`) and are only sent to the provider you chose. Reopen it any time from **⚙ 设置 → 模型接口**.
+The wizard tests the connection, lists the models and assigns them to the characters by family (Claude → Opus/Sonnet/Haiku, GPT → the dragons, …); you can change any of them. In Docker, config and saves live in `/data`; for Ollama on the host use `http://host.docker.internal:11434/v1`. Keys stay in your local `config.json` (or use env vars `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`) and are only sent to the provider you chose. Reopen it any time from **⚙ 设置 → 模型接口**.
 
 `npm run probe` sends a test question to every configured model; `npm run probe:tools` checks function-calling support. Models without tool support automatically fall back to an all-in-the-prompt mode; if a call fails the built-in strategy plays that turn (marked ⚙托管).
 
