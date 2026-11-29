@@ -14,7 +14,7 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.*\"",
     "art": "node tools/art.mjs all",
     "art:portraits": "node tools/art.mjs portraits",
     "art:poses": "node tools/art.mjs poses",
