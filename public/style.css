@@ -678,3 +678,43 @@ table.stats .tilt-tag { display: inline-block; margin-left: 4px; font-size: 10px
 .libadd { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 999px; font-size: 12px; }
 .libadd img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; object-position: 50% 8%; background: #fff; }
 .libadd span { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ---------- 免 Key 体验 badge + setup wizard (public/setup.js) ---------- */
+.demo-badge { flex: 0 0 auto; padding: 3px 10px; font-size: 12px; border-radius: 999px; border-color: #d29922; background: rgba(210, 153, 34, .14); color: #f2c14e; white-space: nowrap; }
+.demo-badge u { margin-left: 4px; color: #fff; }
+.demo-badge:hover:not(:disabled) { background: rgba(210, 153, 34, .3); }
+#setupModal { z-index: 75; }
+.mpanel.setup { width: min(980px, 96vw); height: auto; max-height: 92vh; }
+.mfoot #setupStatus { margin-right: auto; color: var(--muted); font-size: 13px; }
+.mfoot #setupStatus.bad { color: #f85149; }
+.wsteps { display: flex; gap: 8px; align-items: center; font-size: 12px; color: #6e7681; margin-bottom: 10px; }
+.wsteps span.on { color: var(--gold); font-weight: 700; }
+.wsteps span.done { color: #3fb950; }
+.wlead { font-size: 15px; margin: 4px 0 14px; }
+.wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.wcard { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; background: #0f141a; min-height: 92px; }
+.wcard b { font-size: 15px; }
+.wcard span { color: var(--muted); font-size: 12px; }
+.wcard.on { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(242, 193, 78, .35); background: #1d1a10; }
+.wcard.demo { border-style: dashed; }
+.wtags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; }
+.wtags i, .wrow i { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #30363d; color: #c9d1d9; }
+.wtags i.rec { background: #9e6a03; color: #fff; }
+.wtags i.ok, .wrow i.ok { background: #1f6f3a; color: #fff; }
+.wurl { display: block; background: #0d1117; border: 1px solid var(--line); border-radius: 6px; padding: 7px 8px; color: var(--text); font-size: 13px; }
+.wdemo { text-align: center; padding: 18px 10px; }
+.wdemo .big { font-size: 28px; font-weight: 800; margin-bottom: 8px; }
+.wdemo p { max-width: 640px; margin: 8px auto; }
+.wall { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
+.wall .sf { min-width: 280px; }
+.wrows { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 8px; }
+.wrow { display: grid; grid-template-columns: 40px 130px 1fr auto; gap: 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: #0f141a; }
+.wrow select { min-width: 0; background: #0d1117; border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 6px; font-size: 12px; }
+.wface { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: #fff; border: 2px solid var(--c); display: flex; align-items: center; justify-content: center; font-size: 20px; }
+.wface img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 8%; }
+.wname { display: flex; flex-direction: column; min-width: 0; }
+.wname small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wizbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #0f141a; margin-bottom: 8px; }
+.wizbar.demo { border-color: #d29922; }
+.wizbar small { display: block; color: var(--muted); font-size: 12px; }
+.mpanel.setup a, .wizbar a { color: #58a6ff; }

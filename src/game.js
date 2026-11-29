@@ -500,7 +500,7 @@ export class Game extends EventEmitter {
     const handNo = table.hand?.no;
     try {
       const view = table.viewFor(p);
-      const d = await askModel({ ...this.config.llm, timeoutMs: 20000 }, { ...p, purpose: 'sideline' }, sidelinePrompt(p, view, why + (mustAnswer ? '（有人在叫你，最好回一句）' : '')), table.players.length);
+      const d = await askModel({ ...this.config.llm, timeoutMs: 20000 }, { ...p, purpose: 'sideline' }, sidelinePrompt(p, view, why + (mustAnswer ? '（有人在叫你，最好回一句）' : '')), table.players.length, { demo: { kind: 'sideline', why, mustAnswer } });
       const say = typeof d.say === 'string' ? d.say.trim().slice(0, 60) : '';
       const emote = typeof d.emote === 'string' && p.stickers?.some((s) => s.id === d.emote) ? d.emote : undefined;
       // Too late once the next hand (or a new game) has started.
@@ -660,14 +660,16 @@ export class Game extends EventEmitter {
     if (this.config.quickReplies === false) return;
     const quick = { turnId, items: null };
     this.quick = quick;
-    const model = this.config.quickReplyModel ?? 'gpt-6-luna';
+    // quickReplyModel (+ quickReplyProvider for another route); unset: the first AI's model. Demo mode: canned lines.
+    const first = this.config.ai?.[0] ?? {};
+    const spec = this.config.quickReplyModel ? { model: this.config.quickReplyModel, provider: this.config.quickReplyProvider } : { model: first.model, provider: first.provider };
     const deliver = (items) => {
       if (this.quick !== quick) return;
       quick.items = items;
       this.emit('quickReplies', { turnId, items });
       this.changed();
     };
-    quickReplies(this.config.llm, model, p, legal, view)
+    quickReplies(this.config.llm, spec, p, legal, view)
       .then(deliver)
       .catch((e) => {
         this.log(`[game] quick replies failed: ${e?.message ?? e}`);
@@ -784,7 +786,10 @@ export class Game extends EventEmitter {
     try {
       const fresh = JSON.parse(fs.readFileSync(this.configPath, 'utf8'));
       this.config.llm = fresh.llm ?? this.config.llm;
-      for (const key of ['minActionDelayMs', 'autoNextHandMs', 'aiAutoRebuy', 'eliminateBusted', 'defeatStyle', 'randomSeats', 'handsPerLevel', 'blindLevels', 'quickReplies', 'quickReplyModel', 'revealAllCards', 'spectateDelayMs', 'knockoutDelayMs', 'imageModel', 'sideline', 'aiTools', 'talkMemory']) if (key in fresh) this.config[key] = fresh[key];
+      for (const key of ['minActionDelayMs', 'autoNextHandMs', 'aiAutoRebuy', 'eliminateBusted', 'defeatStyle', 'randomSeats', 'handsPerLevel', 'blindLevels', 'quickReplies', 'quickReplyModel', 'quickReplyProvider', 'revealAllCards', 'spectateDelayMs', 'knockoutDelayMs', 'imageModel', 'sideline', 'aiTools', 'talkMemory']) {
+        if (key in fresh) this.config[key] = fresh[key];
+        else if (key === 'quickReplyProvider') delete this.config[key];
+      }
       (fresh.ai ?? []).forEach((a, i) => {
         const p = this.table.players.find((x) => x.id === `ai${i + 1}`);
         if (!p) return;
@@ -1135,6 +1140,7 @@ export class Game extends EventEmitter {
         p,
         `${role}${situation}${ask}\n只输出 JSON：${withReward ? '{"say": "...", "reward": "..."}' : '{"say": "..."}'}`,
         this.table.players.length,
+        { demo: { kind: k.byHuman ? 'koHuman' : 'ko', winner: winner?.name } },
       );
       return { line: cleanLine(d.say, 120) ?? fallback.line, reward: withReward ? (cleanLine(d.reward, 60) ?? fallback.reward) : undefined };
     } catch (e) {
@@ -1233,6 +1239,7 @@ export class Game extends EventEmitter {
         rival,
         `${role}${situation}${ask}\n只输出 JSON：${flirty ? '{"say": "...", "penalty": "..."}' : '{"say": "..."}'}`,
         this.table.players.length,
+        { demo: { kind: type } },
       );
       return { say: cleanLine(d.say, 80) ?? fallback.say, penalty: flirty ? (cleanLine(d.penalty, 60) ?? fallback.penalty) : undefined };
     } catch (e) {
@@ -1241,13 +1248,14 @@ export class Game extends EventEmitter {
     }
   }
 
-  async askTwice(cfg, player, prompt, tableSize) {
+  // opts.demo: the situation, for demo mode's canned lines (see askModel).
+  async askTwice(cfg, player, prompt, tableSize, opts = {}) {
     player = { ...player, purpose: 'lines' };
     try {
-      return await askModel(cfg, player, prompt, tableSize);
+      return await askModel(cfg, player, prompt, tableSize, opts);
     } catch (e) {
       this.log(`[game] ${player.name} line attempt 1 failed: ${e?.message ?? e}`);
-      return askModel(cfg, player, prompt, tableSize);
+      return askModel(cfg, player, prompt, tableSize, opts);
     }
   }
 

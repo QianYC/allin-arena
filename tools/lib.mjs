@@ -13,7 +13,7 @@ export function loadConfig() {
 }
 
 // Default image model when config.imageModel is missing (older configs); config.example.json sets the same one.
-const DEFAULT_IMAGE_MODEL = 'github-copilot/gpt-image-2.5-flare';
+const DEFAULT_IMAGE_MODEL = 'gpt-image-1';
 
 // Base URL of the running game (dev scripts): $HOLDEM_PORT or config.port, like the server.
 export const gameUrl = (cfg = loadConfig()) => `http://127.0.0.1:${process.env.HOLDEM_PORT ?? cfg.port ?? 3095}`;

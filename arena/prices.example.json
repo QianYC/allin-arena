@@ -1,0 +1,4 @@
+{
+  "_comment": "Copy to arena/prices.json (or pass --prices file) to show estimated cost. USD per 1M tokens, keyed by model id; 'cached' = price of cached input tokens (defaults to 'input'). Models without an entry show tokens only. The numbers below are placeholders, not real prices.",
+  "example-model-id": { "input": 3, "output": 15, "cached": 0.3 }
+}

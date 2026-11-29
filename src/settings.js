@@ -3,8 +3,9 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { listModels, routeOf } from './ai.js';
+import { isDemo, listModels, ROUTE_TYPES, routeOf } from './ai.js';
 import { IMG_EXT, scanArt } from './game.js';
+import { applySetup, detect, presetList, testSetup } from './onboarding.js';
 import { SIZINGS, STYLE_KEYS, STYLE_PRESETS } from './style.js';
 
 const MIME_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
@@ -80,8 +81,12 @@ export function createSettingsApi({ root, publicDir, config, game, log, savePath
     }
     const library = loadLibrary();
     const art = Object.fromEntries([...(c.ai ?? []), ...library].filter((a) => a.key).map((a) => [a.key, scanArt(publicDir, a, c.stickers)]));
-    return { ok: true, config: c, hasApiKey, providerKeys, art, library, maxAi: MAX_AI, file: fs.existsSync(target) ? 'config.json' : 'config.example.json' };
+    return { ok: true, config: c, hasApiKey, providerKeys, art, library, maxAi: MAX_AI, file: fs.existsSync(target) ? 'config.json' : 'config.example.json', firstRun: firstRun() };
   }
+
+  // First run: no config of our own yet, or still the shipped default (config.example.json carries firstRun: true;
+  // the setup wizard removes it, whatever the user picks).
+  const firstRun = () => !fs.existsSync(target) || config.firstRun === true;
 
   // Default characters (characters.json; else the shipped example roster): the settings page adds them back
   // with one click and can reset a character to them.
@@ -119,8 +124,16 @@ export function createSettingsApi({ root, publicDir, config, game, log, savePath
     }
     if (!Array.isArray(next.ai) || next.ai.length < 1) throw new Error('至少要有 1 个 AI');
     if (next.ai.length > MAX_AI) throw new Error(`最多 ${MAX_AI} 个 AI`);
-    if (!isPlainObject(next.llm) || !next.llm.baseUrl) throw new Error('缺少模型接口地址');
-    if (!/^https?:\/\//i.test(String(next.llm.baseUrl))) throw new Error('模型接口地址必须以 http:// 或 https:// 开头');
+    if (!isPlainObject(next.llm)) throw new Error('缺少模型接口设置（llm）');
+    if (next.llm.mode !== undefined && next.llm.mode !== 'demo') throw new Error('llm.mode 只能是 "demo"（免 Key 体验）或不设置');
+    if (next.llm.type !== undefined && !ROUTE_TYPES.includes(next.llm.type)) throw new Error(`llm.type 只能是 ${ROUTE_TYPES.join(' / ')}`);
+    // The default endpoint (llm.baseUrl) is only needed by characters without a provider (outside demo mode).
+    const usesDefault =
+      next.llm.mode !== 'demo' && (next.ai.some((a) => !a.provider && String(a.model ?? '').trim() !== 'demo') || (next.quickReplies !== false && next.quickReplyModel && next.quickReplyModel !== 'demo' && !next.quickReplyProvider));
+    if (!next.llm.baseUrl) {
+      if (usesDefault) throw new Error('缺少模型接口地址（llm.baseUrl）：没有指定提供方的角色要用它；也可以用「接入向导」重新配置');
+      delete next.llm.baseUrl;
+    } else if (!/^https?:\/\//i.test(String(next.llm.baseUrl))) throw new Error('模型接口地址必须以 http:// 或 https:// 开头');
     // Keys left blank on the page keep their saved value.
     if (!next.llm.apiKey) {
       if (config.llm?.apiKey) next.llm.apiKey = config.llm.apiKey;
@@ -130,18 +143,23 @@ export function createSettingsApi({ root, publicDir, config, game, log, savePath
     for (const [name, p] of Object.entries(next.llm.providers ?? {})) {
       if (!isPlainObject(p)) throw new Error(`提供方 ${name} 的配置不对`);
       if (!p.apiKey) {
-        const saved = config.llm?.providers?.[name]?.apiKey;
+        // …unless the provider switched to an environment variable.
+        const old = config.llm?.providers?.[name];
+        const saved = old?.apiKey && (!p.apiKeyEnv || p.apiKeyEnv === old.apiKeyEnv) ? old.apiKey : null;
         if (saved) p.apiKey = saved;
         else delete p.apiKey;
       }
       routeOf(next.llm, { provider: name }); // type / baseUrl / dsh-account origin checks
     }
+    if (next.quickReplyProvider && !next.llm.providers?.[next.quickReplyProvider]) throw new Error(`快速发言用的模型提供方 ${next.quickReplyProvider} 没有配置`);
+    if (!next.quickReplyProvider) delete next.quickReplyProvider;
     const keys = new Set();
     next.ai.forEach((a, i) => {
       if (!String(a.name ?? '').trim()) throw new Error(`第 ${i + 1} 个 AI 缺少名字`);
       if (!String(a.model ?? '').trim()) throw new Error(`${a.name} 缺少模型`);
       a.name = String(a.name).trim().slice(0, 20);
       a.model = String(a.model).trim();
+      if (a.model === 'demo') delete a.provider; // 体验模式：不调用模型
       if (a.provider && !next.llm.providers?.[a.provider]) throw new Error(`${a.name} 用的模型提供方 ${a.provider} 没有配置`);
       if (!a.provider) delete a.provider;
       if (!KEY_RE.test(a.key ?? '')) a.key = slug(a.name, i);
@@ -182,14 +200,18 @@ export function createSettingsApi({ root, publicDir, config, game, log, savePath
 
   // Models of the default endpoint plus every extra provider (llm.providers).
   async function models() {
-    let list;
-    try {
-      list = await listModels(config.llm, routeOf(config.llm, null));
-    } catch (e) {
-      return { ok: false, error: `接口返回 ${e.message}` };
-    }
+    let list = [];
     const providers = {};
     const errors = {};
+    // No default endpoint (demo mode, or everything on providers) is fine: list the providers only.
+    if (config.llm?.baseUrl) {
+      try {
+        list = await listModels(config.llm, routeOf(config.llm, null));
+      } catch (e) {
+        if (!Object.keys(config.llm.providers ?? {}).length) return { ok: false, error: `接口返回 ${e.message}` };
+        errors.default = String(e?.message ?? e);
+      }
+    }
     for (const name of Object.keys(config.llm.providers ?? {})) {
       try {
         providers[name] = await listModels(config.llm, routeOf(config.llm, { provider: name }));
@@ -198,6 +220,55 @@ export function createSettingsApi({ root, publicDir, config, game, log, savePath
       }
     }
     return { ok: true, models: list, providers, errors };
+  }
+
+  // ---------------------------------------------------------------- setup wizard
+  // The roster the wizard assigns models to; hintModel (the default character's model id) helps match families.
+  function rosterForSetup() {
+    const library = loadLibrary();
+    const art = (a) => {
+      try {
+        return scanArt(publicDir, a, config.stickers).portrait ?? null;
+      } catch {
+        return null;
+      }
+    };
+    return (config.ai ?? []).map((a) => ({ key: a.key, name: a.name, title: a.title, avatar: a.avatar, color: a.color, model: a.model, provider: a.provider, hintModel: library.find((c) => c.key === a.key)?.model ?? a.model, portrait: a.key ? art(a) : null }));
+  }
+
+  async function setupInfo() {
+    const detected = await detect();
+    return {
+      ok: true,
+      firstRun: firstRun(),
+      demo: isDemo(config.llm),
+      detected,
+      presets: presetList(detected),
+      characters: rosterForSetup(),
+      quickReplies: config.quickReplies !== false,
+      current: { providers: Object.keys(config.llm?.providers ?? {}), keys: Object.fromEntries(Object.entries(config.llm?.providers ?? {}).map(([n, p]) => [n, Boolean(p?.apiKey)])) },
+    };
+  }
+
+  // Connection test: lists the provider's models and proposes a model per character. Keys in error messages are masked.
+  async function setupTest(body) {
+    const key = String(body?.apiKey ?? '').trim();
+    try {
+      return { ok: true, ...(await testSetup(body ?? {}, { saved: config.llm?.providers?.[body?.preset], characters: rosterForSetup(), llm: config.llm ?? {} })) };
+    } catch (e) {
+      let msg = String(e?.message ?? e);
+      if (key) msg = msg.split(key).join('***');
+      if (/fetch failed|ECONNREFUSED|ENOTFOUND|TimeoutError|aborted/i.test(msg) || e?.name === 'TimeoutError') msg = `连不上接口${body?.preset === 'ollama' ? '：Ollama 在运行吗？（先运行 ollama serve）' : '，检查地址和网络'}（${msg}）`;
+      else if (/HTTP 401|HTTP 403/.test(msg)) msg = `API Key 无效或没有权限（${msg}）`;
+      return { ok: false, error: msg };
+    }
+  }
+
+  function setupSave(body) {
+    const next = applySetup(config, body ?? {});
+    const r = save({ config: next });
+    log(`[settings] setup wizard: ${body?.preset === 'demo' ? 'demo mode' : `provider ${body?.preset}`}`);
+    return r;
   }
 
   function artDir(key) {
@@ -273,14 +344,16 @@ export function createSettingsApi({ root, publicDir, config, game, log, savePath
   return async function handle(req, res, url, send) {
     const p = url.pathname;
     if (req.method === 'GET' && p === '/api/config') return send(res, 200, publicConfig()), true;
+    if (req.method === 'GET' && p === '/api/setup') return send(res, 200, await setupInfo().catch((e) => ({ ok: false, error: String(e?.message ?? e) }))), true;
     if (req.method === 'GET' && p === '/api/models') return send(res, 200, await models().catch((e) => ({ ok: false, error: String(e.message ?? e) }))), true;
     if (req.method === 'GET' && p === '/api/art/jobs') return send(res, 200, { ok: true, jobs: [...jobs.values()].slice(-20) }), true;
-    if (req.method !== 'POST' || !['/api/config', '/api/art/upload', '/api/art/delete', '/api/art/generate', '/api/auto-next'].includes(p)) return false;
+    if (req.method !== 'POST' || !['/api/config', '/api/art/upload', '/api/art/delete', '/api/art/generate', '/api/auto-next', '/api/setup/test', '/api/setup/save'].includes(p)) return false;
     try {
       if (p === '/api/art/upload') return send(res, 200, await upload(req, url)), true;
       const body = await readJson(req, 2 * 1024 * 1024);
-      if (p === '/api/config') {
-        const result = save(body);
+      if (p === '/api/setup/test') return send(res, 200, await setupTest(body)), true;
+      if (p === '/api/config' || p === '/api/setup/save') {
+        const result = p === '/api/config' ? save(body) : setupSave(body);
         // Saving may switch LAN mode, which rebinds the server and drops connections: answer first.
         res.once('finish', () => onSaved?.());
         return send(res, 200, result), true;

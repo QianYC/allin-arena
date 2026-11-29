@@ -21,6 +21,7 @@
     "art:stickers": "node tools/art.mjs stickers",
     "art:scene": "node tools/art.mjs scene",
     "probe": "node tools/probe-models.mjs",
-    "probe:tools": "node tools/probe-tools.mjs"
+    "probe:tools": "node tools/probe-tools.mjs",
+    "arena": "node tools/arena.mjs"
   }
 }

@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- GitHub social preview card (1280×640). Render from the repo root:
+     msedge --headless=new --disable-gpu --hide-scrollbars --window-size=1280,640 --screenshot=docs/social-preview.png file:///…/tools/dev/social-preview.html -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1280px; height: 640px; overflow: hidden; background: #120a08; }
+  .card { position: relative; width: 1280px; height: 640px; overflow: hidden; font-family: 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif; }
+  .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; filter: brightness(.8) saturate(1.05); }
+  .stage { position: absolute; left: 470px; top: 0; width: 810px; height: 640px; }
+  .seat { position: absolute; filter: drop-shadow(0 6px 10px rgba(0,0,0,.45)); }
+  .table { position: absolute; left: -10px; bottom: -118px; width: 830px; }
+  .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,5,4,.97) 0%, rgba(10,5,4,.9) 34%, rgba(10,5,4,.45) 46%, rgba(10,5,4,0) 56%); }
+  .text { position: absolute; left: 64px; top: 0; bottom: 0; width: 640px; display: flex; flex-direction: column; justify-content: center; color: #fff; }
+  .suits { font-size: 34px; letter-spacing: 10px; margin-bottom: 4px; }
+  .suits .r { color: #e5484d; } .suits .b { color: #e9e2d0; }
+  h1 { margin: 0; font-size: 100px; line-height: 1; white-space: nowrap; font-weight: 800; letter-spacing: -2px;
+       background: linear-gradient(180deg, #fff3c4 0%, #f2c14e 55%, #c98a1b 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+       filter: drop-shadow(0 3px 0 rgba(0,0,0,.55)); }
+  .sub { margin-top: 22px; font-size: 30px; line-height: 1.32; font-weight: 600; color: #f4ede0; text-shadow: 0 2px 4px rgba(0,0,0,.7); }
+  .sub b { color: #ffd66b; font-weight: 700; }
+  .zh { margin-top: 18px; font-size: 32px; font-weight: 700; color: #ffb3c8; letter-spacing: 1px; text-shadow: 0 2px 4px rgba(0,0,0,.7); }
+  .chips { margin-top: 26px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .chips span { font-size: 18px; font-weight: 600; color: #f3e7c9; padding: 6px 13px; border-radius: 999px; background: rgba(20,10,6,.72); border: 1px solid rgba(255,214,107,.5); }
+</style>
+</head>
+<body>
+<div class="card">
+  <img class="bg" src="../../public/scene/background.jpg" alt="">
+  <div class="stage">
+    <img class="seat" src="../../public/characters/opus/seat.png" style="left:40px;height:340px;bottom:190px">
+    <img class="seat" src="../../public/characters/sonnet/seat.png" style="left:155px;height:330px;bottom:200px">
+    <img class="seat" src="../../public/characters/haiku/seat.png" style="left:268px;height:322px;bottom:206px">
+    <img class="seat" src="../../public/characters/gptsol/seat.png" style="left:380px;height:322px;bottom:206px">
+    <img class="seat" src="../../public/characters/grok/seat.png" style="left:492px;height:330px;bottom:200px">
+    <img class="seat" src="../../public/characters/astra/seat.png" style="left:605px;height:340px;bottom:190px">
+    <img class="table" src="../../public/scene/table.png" alt="">
+  </div>
+  <div class="shade"></div>
+  <div class="text">
+    <div class="suits"><span class="b">♠</span><span class="r">♥</span><span class="r">♦</span><span class="b">♣</span></div>
+    <h1>Hold'em AI</h1>
+    <div class="sub">Texas Hold'em vs a table of <b>LLMs</b><br>bring your own key or run local models</div>
+    <div class="zh">和一桌大模型打德州扑克</div>
+    <div class="chips"><span>Personas &amp; table talk</span><span>Stickers</span><span>K.O. scenes</span><span>Zero deps</span></div>
+  </div>
+</div>
+</body>
+</html>

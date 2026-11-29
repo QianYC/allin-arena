@@ -9,10 +9,12 @@
 <body>
   <header>
     <div class="brand">♠♥ 德州扑克 <span id="brandSub">你 vs AI</span></div>
+    <button id="demoBadge" class="demo-badge hidden" title="现在角色们按牌风出牌、说预设台词。点这里接入大模型">🎭 体验模式 · 未接入大模型 <u>去接入</u></button>
     <div class="meta" id="meta"></div>
     <div class="tools">
       <button id="lineupBtn" class="ghost" title="开始页：全部角色">🎴 阵容</button>
       <button id="statsBtn" class="ghost" title="本局统计">📊 统计</button>
+      <button id="arenaBtn" class="ghost" title="LLM 德扑擂台：各个模型的排行榜" onclick="window.open('/arena.html', '_blank')">🏆 擂台</button>
       <button id="lanChip" class="ghost hidden" title="局域网"></button>
       <button id="bgmBtn" class="ghost" title="背景音乐开关（首次需要点一下页面）">🎵 BGM</button>
       <input id="volume" type="range" min="0" max="1" step="0.05" title="音量">
@@ -93,6 +95,7 @@
       </div>
     </div>
   </div>
+  <div id="setupModal" class="modal hidden"></div>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

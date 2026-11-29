@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { cardLabel, equity, evaluate } from './cards.js';
 import { STREET_NAMES } from './engine.js';
+import { demoAnswer, demoDecision, demoQuickReplies } from './canned.js';
 
 const COPILOT_API_CONFIG = path.join(os.homedir(), '.local', 'share', 'copilot-api', 'config.json');
 
@@ -16,10 +17,11 @@ function isLoopbackUrl(url) {
 }
 const trimSlash = (url) => String(url ?? '').replace(/\/+$/, '');
 
-// Key for the default endpoint (llm.baseUrl): llm.apiKey, else LOCAL_API_KEY, else — only when the endpoint runs on
-// this machine — the key of the local copilot-api proxy.
+// Key for the default endpoint (llm.baseUrl): llm.apiKey, else the variable named by llm.apiKeyEnv, else
+// LOCAL_API_KEY, else — only when the endpoint runs on this machine — the key of a local copilot-api install.
 export function apiKey(cfg) {
   if (cfg.apiKey) return cfg.apiKey;
+  if (cfg.apiKeyEnv && process.env[cfg.apiKeyEnv]) return process.env[cfg.apiKeyEnv];
   if (process.env.LOCAL_API_KEY) return process.env.LOCAL_API_KEY;
   if (isLoopbackUrl(cfg.baseUrl)) {
     try {
@@ -31,21 +33,34 @@ export function apiKey(cfg) {
 }
 
 // ---------------------------------------------------------------- model routes
-// Default: the OpenAI Responses endpoint in llm.baseUrl. A character with `provider` uses llm.providers[provider]:
-//   { type: 'openai-responses' | 'anthropic-messages', baseUrl, apiKey | apiKeyEnv | auth: 'dsh-account', modelsUrl? }
+// Default: the endpoint in llm.baseUrl, of type llm.type (default 'openai-responses'). A character with `provider`
+// uses llm.providers[provider]:
+//   { type: 'openai-responses' | 'openai-chat' | 'anthropic-messages', baseUrl, apiKey | apiKeyEnv | auth, modelsUrl? }
+// openai-responses: POST {baseUrl}/responses · openai-chat: POST {baseUrl}/chat/completions (OpenAI, OpenRouter,
+// DeepSeek, Ollama, LM Studio, vLLM, Groq, …) · anthropic-messages: POST {baseUrl}/v1/messages.
+// auth 'none': no key at all (local servers; a provider on this machine without a key is sent none either).
 // auth 'dsh-account' (anthropic-messages only) reuses the DeepSeek account you are signed in with in DeepSeek Harness
 // (~/.dsh/.credentials.yaml); that token is only ever sent to DSH_ORIGIN.
-export const ROUTE_TYPES = ['openai-responses', 'anthropic-messages'];
+// Demo mode (llm.mode 'demo', or a character with model 'demo') makes no calls at all: see src/canned.js.
+export const ROUTE_TYPES = ['openai-responses', 'openai-chat', 'anthropic-messages'];
 export const DSH_ORIGIN = 'https://api.deepseek.com';
+
+export const isDemo = (cfg, player) => cfg?.mode === 'demo' || player?.model === 'demo';
 
 export function routeOf(cfg, player) {
   const name = player?.provider;
-  if (!name) return { name: 'default', type: 'openai-responses', baseUrl: cfg.baseUrl };
+  if (!name) {
+    const type = cfg.type ?? 'openai-responses';
+    if (!ROUTE_TYPES.includes(type)) throw new Error(`llm.type 只能是 ${ROUTE_TYPES.join(' / ')}`);
+    if (!cfg.baseUrl) throw new Error('没有配置模型接口地址（llm.baseUrl）');
+    return { name: 'default', type, baseUrl: cfg.baseUrl, modelsUrl: cfg.modelsUrl, apiKeyEnv: cfg.apiKeyEnv, auth: cfg.auth === 'none' ? 'none' : undefined };
+  }
   const p = cfg.providers?.[name];
   if (!p) throw new Error(`没有配置模型提供方 ${name}`);
   const route = { ...p, name, type: p.type ?? 'openai-responses' };
   if (!ROUTE_TYPES.includes(route.type)) throw new Error(`提供方 ${name} 的 type 只能是 ${ROUTE_TYPES.join(' / ')}`);
   if (!route.baseUrl) throw new Error(`提供方 ${name} 缺少 baseUrl`);
+  if (route.auth !== undefined && !['dsh-account', 'none'].includes(route.auth)) throw new Error(`提供方 ${name}：auth 只能是 "dsh-account" 或 "none"`);
   if (route.auth === 'dsh-account') {
     if (route.type !== 'anthropic-messages') throw new Error(`提供方 ${name}：auth "dsh-account" 只能配合 anthropic-messages 使用`);
     assertDshOrigin(route.baseUrl, name);
@@ -90,31 +105,50 @@ function dshAccountToken() {
 
 // Auth headers for one request to `url` on `route`.
 function routeHeaders(cfg, route, url) {
+  if (route.auth === 'none') return {};
+  const isDefault = route.name === 'default';
   if (route.type === 'anthropic-messages') {
     if (route.auth === 'dsh-account') {
       assertDshOrigin(url, route.name);
       return { 'x-dsh-auth-token': dshAccountToken(), 'anthropic-version': '2023-06-01' };
     }
     const env = route.apiKeyEnv ?? 'ANTHROPIC_API_KEY';
-    const key = route.apiKey ?? process.env[env];
-    if (!key) throw new Error(`提供方 ${route.name} 缺少 API Key（apiKey 或环境变量 ${env}）`);
+    const key = (isDefault ? cfg.apiKey : route.apiKey) || process.env[env];
+    if (!key) {
+      if (isLoopbackUrl(url)) return { 'anthropic-version': '2023-06-01' };
+      throw new Error(`${isDefault ? '默认接口' : `提供方 ${route.name}`} 缺少 API Key（apiKey 或环境变量 ${env}）`);
+    }
     return { 'x-api-key': key, 'anthropic-version': '2023-06-01' };
   }
   // The default endpoint's key never goes to another provider.
-  if (route.name === 'default') return { authorization: `Bearer ${apiKey(cfg)}` };
-  const key = route.apiKey ?? (route.apiKeyEnv ? process.env[route.apiKeyEnv] : undefined);
-  if (!key) throw new Error(`提供方 ${route.name} 缺少 API Key（apiKey${route.apiKeyEnv ? ` 或环境变量 ${route.apiKeyEnv}` : ' / apiKeyEnv'}）`);
+  if (isDefault) return { authorization: `Bearer ${apiKey(cfg)}` };
+  const key = route.apiKey || (route.apiKeyEnv ? process.env[route.apiKeyEnv] : undefined);
+  if (!key) {
+    // Local servers (Ollama, LM Studio, …) usually take no key.
+    if (isLoopbackUrl(url)) return {};
+    throw new Error(`提供方 ${route.name} 缺少 API Key（apiKey${route.apiKeyEnv ? ` 或环境变量 ${route.apiKeyEnv}` : ' / apiKeyEnv'}）`);
+  }
   return { authorization: `Bearer ${key}` };
 }
 
-// Model ids a provider offers (for the settings dropdown). Anthropic-style providers default to the origin's /models
-// (what DeepSeek serves); set `modelsUrl` for others (e.g. https://api.anthropic.com/v1/models).
+// Model ids a provider offers (for the settings dropdown). OpenAI-style routes: {baseUrl}/models (Ollama serves it
+// too). Anthropic-style providers default to the origin's /models (what DeepSeek serves); set `modelsUrl` for others
+// (e.g. https://api.anthropic.com/v1/models). `publicModels: true` lists without sending the key (OpenRouter).
 export async function listModels(cfg, route) {
   const url = route.modelsUrl ?? (route.type === 'anthropic-messages' ? `${new URL(route.baseUrl).origin}/models` : `${trimSlash(route.baseUrl)}/models`);
-  const res = await fetch(url, { headers: routeHeaders(cfg, route, url), redirect: 'error', signal: AbortSignal.timeout(10000) });
+  const headers = route.publicModels ? {} : routeHeaders(cfg, route, url);
+  const res = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(10000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const body = await res.json();
-  return (body.data ?? body.models ?? []).map((m) => m.id ?? m.name).filter(Boolean).sort();
+  return [...new Set((body.data ?? body.models ?? []).map((m) => m.id ?? m.name).filter(Boolean))].sort();
+}
+
+// GET {baseUrl}{path} with the route's auth; resolves to the HTTP status (used to check a key, e.g. OpenRouter /key).
+export async function probeRoute(cfg, route, urlPath) {
+  const url = `${trimSlash(route.baseUrl)}${urlPath}`;
+  const res = await fetch(url, { headers: routeHeaders(cfg, route, url), redirect: 'error', signal: AbortSignal.timeout(10000) });
+  await res.body?.cancel().catch(() => {});
+  return res.status;
 }
 
 // ---------------------------------------------------------------- usage reporting (for per-character stats)
@@ -124,7 +158,7 @@ export function onUsage(fn) {
   usageListener = fn;
 }
 function normUsage(u = {}) {
-  const cacheRead = u.input_tokens_details?.cached_tokens ?? u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens ?? 0;
+  const cacheRead = u.input_tokens_details?.cached_tokens ?? u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens ?? u.prompt_cache_hit_tokens ?? 0;
   // Messages API: input_tokens excludes cache reads/writes.
   const input = (u.input_tokens ?? u.prompt_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
   return {
@@ -151,10 +185,12 @@ function timeoutOf(cfg, player) {
   return Number.isFinite(ms) && ms > 0 ? ms : 45000;
 }
 
-// One model call on `route` (Responses: POST {baseUrl}/responses, Messages: POST {baseUrl}/v1/messages), with usage
-// reporting for successes and failures alike. `deadline` (optional AbortSignal) bounds the whole decision.
+// One model call on `route` (Responses: POST {baseUrl}/responses, Chat Completions: POST {baseUrl}/chat/completions,
+// Messages: POST {baseUrl}/v1/messages), with usage reporting for successes and failures alike. `deadline` (optional
+// AbortSignal) bounds the whole decision.
+const ENDPOINT = { 'openai-responses': '/responses', 'openai-chat': '/chat/completions', 'anthropic-messages': '/v1/messages' };
 async function callRoute(cfg, route, player, body, deadline) {
-  const url = `${trimSlash(route.baseUrl)}${route.type === 'anthropic-messages' ? '/v1/messages' : '/responses'}`;
+  const url = `${trimSlash(route.baseUrl)}${ENDPOINT[route.type] ?? '/responses'}`;
   const headers = { 'content-type': 'application/json', ...routeHeaders(cfg, route, url) };
   const timeout = AbortSignal.timeout(timeoutOf(cfg, player));
   const t0 = Date.now();
@@ -303,13 +339,16 @@ const QUICK_STYLES = [
   { style: 'flirt', label: '💕 调情', hint: '对牌桌上某个角色撩一句（点名她的人设），俏皮但不露骨' },
 ];
 
-// Quick replies the human can send at their turn, one per style, written by a fast model on the default endpoint.
-export async function quickReplies(cfg, model, human, legal, view) {
+// Quick replies the human can send at their turn, one per style, written by a fast model. `spec` is the model id
+// (default endpoint) or { model, provider } (any route type); demo mode answers from src/canned.js.
+export async function quickReplies(cfg, spec, human, legal, view) {
+  const { model, provider } = typeof spec === 'string' ? { model: spec } : (spec ?? {});
   const hole = view.players[human.seat].hole;
-  const made = evaluate(hole.concat(view.board));
   const opponents = view.players.filter((p) => p.inHand && !p.folded && p.seat !== human.seat);
   const eq = equity(hole, view.board, Math.max(1, Math.min(opponents.length, 4)), 250);
   const strength = eq * (Math.min(opponents.length, 4) + 1);
+  if (isDemo(cfg, { model }) || !model) return demoQuickReplies(QUICK_STYLES, strength, opponents);
+  const made = evaluate(hole.concat(view.board));
   const label = strength > 1.6 ? '很强' : strength > 1.1 ? '中上' : strength > 0.7 ? '一般' : '很弱';
   const who = opponents.map((p) => `${p.name}${p.title ? `（${p.title}）` : ''}`).join('、');
   const prompt = [
@@ -323,9 +362,9 @@ export async function quickReplies(cfg, model, human, legal, view) {
     ...QUICK_STYLES.map((s) => `- ${s.style}：${s.hint}`),
     `只输出 JSON：{${QUICK_STYLES.map((s) => `"${s.style}": "..."`).join(', ')}}`,
   ].join('\n');
-  const helper = { id: 'quick-replies', name: '快速发言', model, purpose: 'quick' };
-  const body = await callRoute({ ...cfg, timeoutMs: 20000 }, routeOf(cfg, null), helper, { model, input: prompt, max_output_tokens: 1500, stream: false });
-  const d = firstJsonObject(outputText(body)) ?? {};
+  const helper = { id: 'quick-replies', name: '快速发言', model, provider, purpose: 'quick', reasoning: 'off' };
+  const quickCfg = { ...cfg, timeoutMs: 20000 };
+  const d = firstJsonObject(await plainText(quickCfg, routeOf(cfg, helper), helper, null, prompt, { maxTokens: 1500 })) ?? {};
   return QUICK_STYLES.map((s) => ({ style: s.style, label: s.label, text: typeof d[s.style] === 'string' ? d[s.style].trim().slice(0, 40) : '' })).filter((x) => x.text);
 }
 
@@ -441,17 +480,19 @@ async function runTool(run, name, args, used) {
 
 // Anthropic Messages version of the tool loop (tool_use / tool_result blocks; thinking blocks are passed back as-is).
 // Without `run` it is a single plain request.
-// Messages API thinking: short lines (sideline, end-screen lines) never think; decisions follow the
+// Messages API thinking: short lines (sideline, end-screen lines, quick replies) never think; decisions follow the
 // character's reasoning setting: off / low (1k tokens) / medium (4k) / high or unset (the model's default).
+const HELPER_PURPOSES = ['sideline', 'lines', 'quick'];
+const effortOf = (player) => (HELPER_PURPOSES.includes(player.purpose) ? 'off' : player.reasoning);
 function messagesThinking(player) {
-  const effort = ['sideline', 'lines', 'quick'].includes(player.purpose) ? 'off' : player.reasoning;
+  const effort = effortOf(player);
   if (effort === 'off' || effort === 'none') return { thinking: { type: 'disabled' } };
   if (effort === 'low') return { thinking: { type: 'enabled', budget_tokens: 1024 } };
   if (effort === 'medium') return { thinking: { type: 'enabled', budget_tokens: 4096 } };
   return {};
 }
 
-async function messagesLoop(cfg, route, player, prompt, tableSize, run, { maxRounds = 5, deadline } = {}) {
+async function messagesLoop(cfg, route, player, system, prompt, run, { maxRounds = 5, deadline } = {}) {
   const messages = [{ role: 'user', content: prompt }];
   const used = [];
   const tools = run ? ROUND_TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })) : null;
@@ -462,7 +503,7 @@ async function messagesLoop(cfg, route, player, prompt, tableSize, run, { maxRou
       player,
       {
         model: player.model,
-        system: systemPrompt(player, tableSize),
+        ...(system ? { system } : {}),
         messages,
         max_tokens: Math.max(2000, player.maxOutputTokens ?? cfg.maxOutputTokens ?? 4000),
         ...messagesThinking(player),
@@ -473,7 +514,7 @@ async function messagesLoop(cfg, route, player, prompt, tableSize, run, { maxRou
     );
     const content = body.content ?? [];
     const uses = content.filter((c) => c.type === 'tool_use');
-    if (!uses.length || !run) return { parsed: parseAnswer(content.filter((c) => c.type === 'text').map((c) => c.text).join('')), used };
+    if (!uses.length || !run) return { text: content.filter((c) => c.type === 'text').map((c) => c.text).join(''), used };
     messages.push({ role: 'assistant', content });
     const results = [];
     for (const u of uses) results.push({ type: 'tool_result', tool_use_id: u.id, content: await runTool(run, u.name, u.input ?? {}, used) });
@@ -482,13 +523,48 @@ async function messagesLoop(cfg, route, player, prompt, tableSize, run, { maxRou
   throw new Error('too many tool rounds');
 }
 
-// Function-calling loop: the model may call the round tools (handlers in `run`) before answering.
-async function askWithTools(cfg, player, prompt, tableSize, run, { maxRounds = 5, deadline } = {}) {
-  const route = routeOf(cfg, player);
-  if (route.type === 'anthropic-messages') return messagesLoop(cfg, route, player, prompt, tableSize, run, { maxRounds, deadline });
-  const input = [{ role: 'user', content: prompt }];
+// ---------------------------------------------------------------- OpenAI Chat Completions (openai-chat)
+const hostOf = (url) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+};
+// response_format json_object is only sent where it is known to work (not every compatible server accepts it, e.g.
+// LM Studio wants json_schema); a route can force it with jsonMode: true / false. Never together with tools.
+const JSON_MODE_HOSTS = new Set(['api.openai.com', 'api.deepseek.com', '127.0.0.1:11434', 'localhost:11434']);
+
+function chatExtras(route, player, { json, tools, maxTokens }) {
+  const host = hostOf(route.baseUrl);
+  const out = {};
+  // OpenAI's own API wants max_completion_tokens (its reasoning models reject max_tokens); most others take max_tokens.
+  out[route.maxTokensParam ?? (host === 'api.openai.com' ? 'max_completion_tokens' : 'max_tokens')] = maxTokens;
+  const effort = effortOf(player);
+  if (effort && effort !== 'off' && effort !== 'none') {
+    // Only where the parameter is understood: OpenRouter's unified `reasoning`, OpenAI reasoning models, or opt-in.
+    if (host === 'openrouter.ai') out.reasoning = { effort };
+    else if ((host === 'api.openai.com' && /^(o\d|gpt-5)/i.test(player.model)) || route.reasoningEffort === true) out.reasoning_effort = effort;
+  }
+  if (json && !tools && (route.jsonMode ?? JSON_MODE_HOSTS.has(host))) out.response_format = { type: 'json_object' };
+  return out;
+}
+
+function chatText(msg) {
+  const c = msg?.content;
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c)) return c.map((p) => (typeof p === 'string' ? p : (p?.text ?? ''))).join('');
+  return '';
+}
+
+// Chat Completions version of the tool loop: assistant `tool_calls`, answered by `role: 'tool'` messages.
+// Without `run` it is a single plain request. A model without tool support fails here with an HTTP error and
+// aiDecide retries with everything in the prompt.
+async function chatLoop(cfg, route, player, system, prompt, run, { maxRounds = 5, deadline, json = true, maxTokens } = {}) {
+  const messages = [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }];
   const used = [];
-  const tools = ROUND_TOOLS.map((t) => ({ type: 'function', ...t }));
+  const tools = run ? ROUND_TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) : null;
+  const max = maxTokens ?? player.maxOutputTokens ?? cfg.maxOutputTokens ?? 1500;
   for (let round = 0; round < maxRounds; round++) {
     const body = await callRoute(
       cfg,
@@ -496,21 +572,60 @@ async function askWithTools(cfg, player, prompt, tableSize, run, { maxRounds = 5
       player,
       {
         model: player.model,
-        instructions: systemPrompt(player, tableSize),
-        input,
-        tools,
-        tool_choice: round === maxRounds - 1 ? 'none' : 'auto',
-        max_output_tokens: player.maxOutputTokens ?? cfg.maxOutputTokens ?? 1500,
+        messages,
         stream: false,
-        ...(player.reasoning && player.reasoning !== 'off' ? { reasoning: { effort: player.reasoning } } : {}),
+        ...chatExtras(route, player, { json, tools, maxTokens: max }),
+        ...(tools ? { tools, tool_choice: round === maxRounds - 1 ? 'none' : 'auto' } : {}),
+      },
+      deadline,
+    );
+    const msg = body.choices?.[0]?.message ?? {};
+    const calls = run ? (msg.tool_calls ?? []).filter((c) => c?.function?.name).map((c, i) => ({ ...c, type: 'function', id: c.id || `call_${round}_${i}` })) : [];
+    if (!calls.length) return { text: chatText(msg), used };
+    // DeepSeek's thinking mode wants its reasoning_content back within the same turn; others never send it.
+    messages.push({ role: 'assistant', content: msg.content ?? null, tool_calls: calls, ...(msg.reasoning_content ? { reasoning_content: msg.reasoning_content } : {}) });
+    for (const c of calls) {
+      let args = c.function.arguments ?? {};
+      if (typeof args === 'string') {
+        try {
+          args = JSON.parse(args || '{}');
+        } catch {
+          args = {};
+        }
+      }
+      messages.push({ role: 'tool', tool_call_id: c.id, content: await runTool(run, c.function.name, args, used) });
+    }
+  }
+  throw new Error('too many tool rounds');
+}
+
+// ---------------------------------------------------------------- OpenAI Responses (openai-responses)
+async function responsesLoop(cfg, route, player, system, prompt, run, { maxRounds = 5, deadline, maxTokens } = {}) {
+  const input = run ? [{ role: 'user', content: prompt }] : prompt;
+  const used = [];
+  const tools = run ? ROUND_TOOLS.map((t) => ({ type: 'function', ...t })) : null;
+  const effort = player.purpose === 'quick' ? 'off' : player.reasoning;
+  for (let round = 0; round < maxRounds; round++) {
+    const body = await callRoute(
+      cfg,
+      route,
+      player,
+      {
+        model: player.model,
+        ...(system ? { instructions: system } : {}),
+        input,
+        ...(tools ? { tools, tool_choice: round === maxRounds - 1 ? 'none' : 'auto' } : {}),
+        max_output_tokens: maxTokens ?? player.maxOutputTokens ?? cfg.maxOutputTokens ?? 1500,
+        stream: false,
+        ...(effort && effort !== 'off' ? { reasoning: { effort } } : {}),
       },
       deadline,
     );
     const out = body.output ?? [];
-    const calls = out.filter((o) => o.type === 'function_call');
-    if (!calls.length) return { parsed: parseAnswer(outputText(body)), used };
-    // Reasoning items can only be replayed with their encrypted content; we do not request it (the local proxy may not
-    // support `include`), so they are normally dropped and the model re-reasons from the tool results.
+    const calls = run ? out.filter((o) => o.type === 'function_call') : [];
+    if (!calls.length) return { text: outputText(body), used };
+    // Reasoning items can only be replayed with their encrypted content; we do not request it (not every compatible
+    // endpoint supports `include`), so they are normally dropped and the model re-reasons from the tool results.
     input.push(...out.filter((o) => o.type !== 'reasoning' || o.encrypted_content));
     for (const c of calls) {
       let args = {};
@@ -521,6 +636,20 @@ async function askWithTools(cfg, player, prompt, tableSize, run, { maxRounds = 5
     }
   }
   throw new Error('too many tool rounds');
+}
+
+const LOOPS = { 'openai-responses': responsesLoop, 'openai-chat': chatLoop, 'anthropic-messages': messagesLoop };
+
+// One plain request on any route type; resolves to the answer text.
+async function plainText(cfg, route, player, system, prompt, opts = {}) {
+  return (await LOOPS[route.type](cfg, route, player, system, prompt, null, opts)).text;
+}
+
+// Function-calling loop: the model may call the round tools (handlers in `run`) before answering.
+async function askWithTools(cfg, player, prompt, tableSize, run, { maxRounds = 5, deadline } = {}) {
+  const route = routeOf(cfg, player);
+  const { text, used } = await LOOPS[route.type](cfg, route, player, systemPrompt(player, tableSize), prompt, run, { maxRounds, deadline });
+  return { parsed: parseAnswer(text), used };
 }
 
 function systemPrompt(player, tableSize) {
@@ -545,18 +674,11 @@ function outputText(body) {
 }
 
 // One plain request (no tools) that must answer with a JSON object. opts.deadline: optional AbortSignal.
-export async function askModel(cfg, player, prompt, tableSize, { deadline } = {}) {
-  const route = routeOf(cfg, player);
-  if (route.type === 'anthropic-messages') return (await messagesLoop(cfg, route, player, prompt, tableSize, null, { deadline })).parsed;
-  const body = {
-    model: player.model,
-    instructions: systemPrompt(player, tableSize),
-    input: prompt,
-    max_output_tokens: player.maxOutputTokens ?? cfg.maxOutputTokens ?? 1500,
-    stream: false,
-    ...(player.reasoning && player.reasoning !== 'off' ? { reasoning: { effort: player.reasoning } } : {}),
-  };
-  return parseAnswer(outputText(await callRoute(cfg, route, player, body, deadline)));
+// Demo mode makes no call: opts.demo describes the situation ({ kind: 'sideline' | 'ko' | 'defeat' | … }) and the
+// answer comes from the canned lines.
+export async function askModel(cfg, player, prompt, tableSize, { deadline, demo } = {}) {
+  if (isDemo(cfg, player)) return demoAnswer(player, demo);
+  return parseAnswer(await plainText(cfg, routeOf(cfg, player), player, systemPrompt(player, tableSize), prompt, { deadline }));
 }
 
 // Simple equity-driven fallback used when a model call fails or times out.
@@ -583,8 +705,10 @@ function decisionBudget(cfg, player) {
 }
 
 // run: tool handlers ({ get_latest_round, get_history_rounds }); without them the classic all-in-the-prompt mode is used.
+// Demo mode: no call — the style coach's advice (or the equity fallback without a style) plus a canned line.
 export async function aiDecide(cfg, player, legal, view, recent, log = () => {}, talk = [], run = null, coach = null) {
   const start = Date.now();
+  if (isDemo(cfg, player)) return { ...demoDecision(player, legal, view, { coach, recent, fallback: () => fallbackDecision(player, legal, view) }), ms: Date.now() - start };
   const deadline = AbortSignal.timeout(decisionBudget(cfg, player));
   let lastError;
   for (let attempt = 0; attempt < 2; attempt++) {

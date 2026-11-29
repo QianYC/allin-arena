@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Game } from './game.js';
+import { isDemo } from './ai.js';
 import { createSettingsApi, readJson } from './settings.js';
 import { SlackMirror } from './slack.js';
 
@@ -30,13 +31,14 @@ function log(...parts) {
 process.on('unhandledRejection', (e) => log('unhandledRejection', String(e?.stack ?? e)));
 
 const game = new Game(config, { log, dataDir: DATA, configPath: CONFIG_PATH, publicDir: PUBLIC });
+const SAVE_PATH = process.env.HOLDEM_CONFIG ?? path.join(ROOT, 'config.json');
 const settingsApi = createSettingsApi({
   root: ROOT,
   publicDir: PUBLIC,
   config,
   game,
   log,
-  savePath: process.env.HOLDEM_CONFIG ?? path.join(ROOT, 'config.json'),
+  savePath: SAVE_PATH,
   onSaved: () => listen(),
 });
 // Slack mirroring is opt-in (slack.enabled: true). Settings are read once at startup.
@@ -104,6 +106,12 @@ function stateFor(viewer) {
     myName: guest?.name ?? null,
     players: game.guests.map((g) => ({ name: g.name, seated: game.seatOfToken(g.token) >= 0, id: viewer.host ? g.id : undefined })),
   };
+  // 免 Key 体验: the header badge, and seats show 「体验模式」 instead of a model id that is not being called.
+  const demoSeats = s.players.filter((p) => p.kind === 'ai' && isDemo(config.llm, p));
+  for (const p of demoSeats) p.model = '体验模式';
+  s.demo = demoSeats.length ? { all: demoSeats.length === s.players.filter((p) => p.kind === 'ai').length } : null;
+  // First run (no config.json yet, or still the shipped default): the host's page opens the setup wizard.
+  s.setupPending = viewer.host && (!fs.existsSync(SAVE_PATH) || config.firstRun === true);
   return s;
 }
 
@@ -303,3 +311,11 @@ function listen(host = wantedHost()) {
   } else start();
 }
 listen();
+
+// First run: tell the console what the setup wizard will preselect (an env key that is set, a running Ollama, or demo).
+if (!fs.existsSync(SAVE_PATH) || config.firstRun === true) {
+  import('./onboarding.js')
+    .then(({ detect }) => detect())
+    .then((d) => log(`[setup] first run: open the page to pick a model provider (suggested: ${d.suggested}${d.ollama ? ', Ollama is running' : ''}); until then the game runs in demo mode`))
+    .catch(() => {});
+}

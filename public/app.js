@@ -1,5 +1,6 @@
 import { createAudio } from './audio.js';
 import { initSettings, openSettings } from './settings.js';
+import { initSetup, openSetup, setupSkipped } from './setup.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -154,6 +155,12 @@ function render(s) {
     ? `第 <b>${s.handNo}</b> 手 · 盲注 <b>${s.smallBlind}/${s.bigBlind}</b>${s.blindsNext ? `（第 ${s.blindLevel} 级${s.blindsNextIn != null ? `，${s.blindsNextIn} 手后升到 ${s.blindsNext[0]}/${s.blindsNext[1]}` : ''}）` : ''}${s.street && s.status === 'playing' ? ` · ${STREET[s.street]}` : ''}`
     : `盲注 <b>${s.smallBlind}/${s.bigBlind}</b> · 起始筹码 <b>${fmt(s.startingStack)}</b>`;
   const slackBtn = $('slackBtn');
+  // 免 Key 体验: badge in the header (host only: it opens the setup wizard). First run: the wizard opens by itself.
+  $('demoBadge').classList.toggle('hidden', !(s.demo && s.isHost));
+  if (s.setupPending && s.isHost && !setupAutoOpened && !setupSkipped() && !new URLSearchParams(location.search).has('nosetup')) {
+    setupAutoOpened = true;
+    openSetup({ onDone: refreshState });
+  }
   slackBtn.classList.toggle('on', Boolean(s.slack));
   slackBtn.textContent = s.slack ? 'Slack 已同步 ✓' : '同步到 Slack';
   slackBtn.title = s.slack ? '点击停止同步；在 Slack 里打开线程：' + (s.slack.link ?? '') : '在 Slack 频道里开一个线程同步牌局';
@@ -1174,6 +1181,16 @@ $('lanChip').onclick = () => openJoin(true);
 $('lanClose').onclick = () => $('lanModal').classList.add('hidden');
 
 initSettings();
+initSetup();
+let setupAutoOpened = false;
+// After the wizard saved: the stream pushes the new state anyway; ?static pages fetch it again.
+function refreshState() {
+  fetch(`/state?player=${TOKEN}`)
+    .then((r) => r.json())
+    .then(onState)
+    .catch(() => {});
+}
+$('demoBadge').onclick = () => openSetup({ onDone: refreshState });
 
 // Scale seats, cards and chips with the table so everything fits the window at any zoom level.
 const TABLE_RATIO = 1.6; // oval width : table height
@@ -1194,6 +1211,10 @@ $('settingsBtn').onclick = () => openSettings();
 {
   const sp = new URLSearchParams(location.search);
   if (sp.has('settings')) openSettings(sp.get('settings') || 'game', sp.get('open'));
+  if (sp.has('setup')) {
+    setupAutoOpened = true;
+    openSetup({ onDone: refreshState, preset: sp.get('setup') || undefined });
+  }
   if (sp.has('stats')) setTimeout(() => $('statsBtn').click(), 300);
 }
 

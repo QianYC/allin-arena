@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>🏆 LLM 德扑擂台</title>
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    html, body { height: auto; }
+    body { overflow: auto; display: block; }
+    header { position: sticky; top: 0; z-index: 5; backdrop-filter: blur(6px); }
+    header a.btn { color: var(--text); text-decoration: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; white-space: nowrap; }
+    header a.btn:hover { background: #30363d; }
+    .ar-wrap { max-width: 1240px; margin: 0 auto; padding: 18px 20px 40px; }
+    .ar-hero h1 { margin: 6px 0 4px; font-size: 26px; letter-spacing: .5px; }
+    .ar-hero h1 .gold { color: var(--gold); }
+    .ar-hero .en { color: var(--muted); font-size: 13px; letter-spacing: .3px; }
+    .ar-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
+    .ar-chip { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--muted); }
+    .ar-chip b { color: var(--text); font-weight: 600; }
+    .ar-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-top: 16px; }
+    .ar-card h2 { margin: 0 0 10px; font-size: 16px; display: flex; align-items: baseline; gap: 10px; }
+    .ar-card h2 small { color: var(--muted); font-weight: 400; font-size: 12px; }
+    .ar-row { display: grid; grid-template-columns: 34px 46px 210px 1fr 150px; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid rgba(48, 54, 61, .6); }
+    .ar-row:first-of-type { border-top: 0; }
+    .ar-rank { font-size: 18px; font-weight: 700; text-align: center; color: var(--muted); }
+    .ar-rank.top { color: var(--gold); }
+    .ar-face { width: 42px; height: 42px; border-radius: 50%; background: #21262d center 12% / cover no-repeat; border: 2px solid var(--line); display: grid; place-items: center; font-size: 20px; }
+    .ar-who b { display: block; font-size: 15px; }
+    .ar-who code { color: var(--muted); font-size: 11.5px; }
+    .ar-bar { position: relative; height: 24px; background: rgba(255, 255, 255, .03); border-radius: 6px; }
+    .ar-bar .zero { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); opacity: .6; }
+    .ar-bar .fill { position: absolute; top: 4px; bottom: 4px; border-radius: 4px; }
+    .ar-bar .fill.pos { background: linear-gradient(90deg, #1f6f33, var(--green)); }
+    .ar-bar .fill.neg { background: linear-gradient(270deg, #8e1519, var(--red)); }
+    .ar-bar .ci { position: absolute; top: 11px; height: 2px; background: rgba(230, 237, 243, .55); }
+    .ar-bar .ci::before, .ar-bar .ci::after { content: ''; position: absolute; top: -4px; width: 1px; height: 10px; background: rgba(230, 237, 243, .55); }
+    .ar-bar .ci::before { left: 0; }
+    .ar-bar .ci::after { right: 0; }
+    .ar-val { text-align: right; font-variant-numeric: tabular-nums; }
+    .ar-val b { font-size: 16px; }
+    .ar-val .pos { color: #3fb950; }
+    .ar-val .neg { color: #ff7b72; }
+    .ar-val small { display: block; color: var(--muted); font-size: 11.5px; }
+    .ar-hl { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+    .ar-hl div { display: flex; gap: 10px; align-items: center; background: #0d1117; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+    .ar-hl .em { font-size: 26px; }
+    .ar-hl .tag { color: var(--gold); font-weight: 700; font-size: 13px; }
+    .ar-hl .nm { font-weight: 700; }
+    .ar-hl .dt { color: var(--muted); font-size: 12px; }
+    table.ar-t { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+    .ar-t th, .ar-t td { padding: 6px 6px; border-top: 1px solid rgba(48, 54, 61, .6); text-align: right; white-space: nowrap; }
+    .ar-t th { color: var(--muted); font-weight: 500; border-top: 0; }
+    .ar-t td:first-child, .ar-t th:first-child { text-align: left; }
+    .ar-mini { display: inline-block; vertical-align: middle; width: 70px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .06); margin-left: 6px; overflow: hidden; }
+    .ar-mini i { display: block; height: 100%; border-radius: 4px; }
+    .ar-scroll { overflow-x: auto; }
+    .ar-notes { color: var(--muted); font-size: 12.5px; line-height: 1.7; margin: 0; padding-left: 18px; }
+    .ar-empty { text-align: center; color: var(--muted); padding: 80px 0; font-size: 15px; }
+    .ar-empty code { color: var(--gold); }
+    @media (max-width: 860px) { .ar-row { grid-template-columns: 26px 40px 1fr 110px; } .ar-row .ar-bar { grid-column: 1 / -1; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">🏆 LLM 德扑擂台 <span>LLM Poker Arena</span></div>
+    <div class="meta" id="meta"></div>
+    <div class="tools"><a class="btn" href="/">♠ 回到牌桌</a></div>
+  </header>
+  <div class="ar-wrap" id="root"><div class="ar-empty">加载中……</div></div>
+  <script type="module">
+    const root = document.getElementById('root');
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const fmtTok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n ?? 0));
+    const pct = (x) => (x == null ? '—' : `${x}%`);
+    const sec = (ms) => (ms == null ? '—' : `${(ms / 1000).toFixed(1)}s`);
+    const src = new URLSearchParams(location.search).get('src') || '/arena/latest.json';
+
+    function face(p, chars) {
+      const c = chars?.[p.id] ?? {};
+      const border = c.color ? `border-color:${esc(c.color)}` : '';
+      if (c.portrait) return `<div class="ar-face" style="background-image:url('${esc(c.portrait)}');background-position:${esc(c.faceFocus ?? '50% 12%')};background-size:260%;${border}"></div>`;
+      return `<div class="ar-face" style="${border}">${esc(c.avatar ?? '🤖')}</div>`;
+    }
+    const mini = (v, max, color) => `<span class="ar-mini"><i style="width:${Math.max(0, Math.min(100, ((v ?? 0) / (max || 1)) * 100))}%;background:${color}"></i></span>`;
+
+    function render(s) {
+      const { meta = {}, totals = {}, players = [], highlights = [] } = s;
+      const chars = meta.chars ?? {};
+      const n = players.length;
+      document.getElementById('meta').innerHTML = `<b>${n}</b> 个模型 · <b>${totals.hands}</b> 手 · ${meta.mode === 'tournament' ? '锦标赛' : '现金桌'} · 牌风 ${meta.style === 'on' ? '开' : '关'} · ${esc((meta.startedAt ?? '').slice(0, 10))}`;
+      const span = Math.max(1, ...players.flatMap((p) => [Math.abs(p.bb100 ?? 0), ...(p.ci95 ?? []).map(Math.abs)]));
+      const x = (v) => 50 + (v / span) * 48; // percent across the bar, 0 in the middle
+      const rows = players
+        .map((p, i) => {
+          const v = p.bb100 ?? 0;
+          const fill = v >= 0 ? `left:50%;width:${x(v) - 50}%` : `left:${x(v)}%;width:${50 - x(v)}%`;
+          const ci = p.ci95 ? `<div class="ci" style="left:${x(p.ci95[0])}%;width:${x(p.ci95[1]) - x(p.ci95[0])}%" title="95% 区间 ${p.ci95[0]} ~ ${p.ci95[1]}"></div>` : '';
+          return `<div class="ar-row">
+            <div class="ar-rank ${i < 3 ? 'top' : ''}">${['🥇', '🥈', '🥉'][i] ?? i + 1}</div>
+            ${face(p, chars)}
+            <div class="ar-who"><b>${esc(p.name)}</b><code>${esc(p.model)}</code></div>
+            <div class="ar-bar"><div class="zero"></div><div class="fill ${v >= 0 ? 'pos' : 'neg'}" style="${fill}"></div>${ci}</div>
+            <div class="ar-val"><b class="${v >= 0 ? 'pos' : 'neg'}">${v > 0 ? '+' : ''}${v}</b> bb/100<small>净 ${p.net > 0 ? '+' : ''}${p.net} 筹码 · ${p.hands} 手</small></div>
+          </div>`;
+        })
+        .join('');
+      const hl = highlights
+        .map((h) => {
+          const detail = h.text.replace(/^.*?（/, '').replace(/）$/, '');
+          return `<div><span class="em">${h.emoji}</span><span><span class="tag">${esc(h.tag)}</span> · <span class="nm">${esc(h.name)}</span><br><span class="dt">${esc(detail)}</span></span></div>`;
+        })
+        .join('');
+      const maxTok = Math.max(1, ...players.map((p) => p.tokens?.total ?? 0));
+      const maxMs = Math.max(1, ...players.map((p) => p.avgDecisionMs ?? 0));
+      const hasCost = players.some((p) => p.costUSD != null);
+      const tour = players.some((p) => p.tournaments);
+      const style = players
+        .map(
+          (p) => `<tr><td><b>${esc(p.name)}</b></td>
+            <td>${pct(p.vpip)}${mini(p.vpip, 100, '#58a6ff')}</td>
+            <td>${pct(p.pfr)}${mini(p.pfr, 100, '#a371f7')}</td>
+            <td>${p.af ?? '—'}${mini(p.af, 4, '#f0883e')}</td>
+            <td>${pct(p.wtsd)}${mini(p.wtsd, 100, '#3fb950')}</td>
+            <td>${pct(p.cbetPct)}</td>
+            <td>${pct(p.foldToBetPct)}${mini(p.foldToBetPct, 100, '#8b949e')}</td>
+            <td>${pct(p.showdownWinPct)} <span class="muted">(${p.showdowns})</span></td>
+            <td>${p.bluffs} <span class="muted">(${pct(p.bluffRatePct)})</span>${mini(p.bluffRatePct, 100, '#ff7b72')}</td>
+            <td>${p.bluffSuccess}/${p.bluffHands}</td>
+            <td>${p.caughtBluffing}</td>
+            <td>${p.biggestPot}</td>
+            <td>${p.allIns}</td>
+            ${tour ? `<td>${p.avgPlace ?? '—'}</td><td>${p.wins ?? 0}</td>` : ''}</tr>`,
+        )
+        .join('');
+      const cost = players
+        .map(
+          (p) => `<tr><td><b>${esc(p.name)}</b> <code class="muted">${esc(p.model)}</code></td>
+            <td>${fmtTok(p.tokens?.total)}${mini(p.tokens?.total, maxTok, 'var(--gold)')}</td>
+            <td>${fmtTok(p.tokensPerHand)}</td>
+            ${hasCost ? `<td>${p.costUSD == null ? '—' : `$${p.costUSD}`}</td>` : ''}
+            <td>${sec(p.avgDecisionMs)}${mini(p.avgDecisionMs, maxMs, '#58a6ff')}</td>
+            <td>${p.decisions}</td>
+            <td>${p.fallbacks ? `<b style="color:#ff7b72">${p.fallbacks}</b>` : 0}</td></tr>`,
+        )
+        .join('');
+      root.innerHTML = `
+        <div class="ar-hero">
+          <h1>我让 <span class="gold">${n}</span> 个大模型打了 <span class="gold">${totals.hands}</span> 手德扑：谁最会诈唬、谁最怂、谁最贵</h1>
+          <div class="en">LLM Poker Arena — ${n} models, ${totals.hands} hands of No-Limit Hold'em (${esc(meta.mode ?? 'cash')}, style ${esc(meta.style ?? 'off')}, tools ${esc(meta.tools ?? 'off')})</div>
+          <div class="ar-chips">
+            <span class="ar-chip">模式 <b>${meta.mode === 'tournament' ? '锦标赛' : meta.reset === false ? '现金桌（筹码延续）' : '现金桌（每手重置筹码）'}</b></span>
+            <span class="ar-chip">盲注 <b>${esc(meta.blinds ?? '—')}</b></span>
+            <span class="ar-chip">起始筹码 <b>${esc(meta.startingStack ?? '—')}</b></span>
+            <span class="ar-chip">牌风教练 <b>${meta.style === 'on' ? '开' : '关（裸模型）'}</b></span>
+            <span class="ar-chip">工具调用 <b>${meta.tools === 'on' ? '开' : '关'}</b></span>
+            <span class="ar-chip">总 token <b>${fmtTok(totals.tokens)}</b></span>
+            ${totals.costUSD != null ? `<span class="ar-chip">估算费用 <b>$${totals.costUSD}</b></span>` : ''}
+            <span class="ar-chip">回退 <b>${totals.fallbacks ?? 0}/${totals.decisions ?? 0}</b></span>
+            <span class="ar-chip">用时 <b>${Math.round((totals.wallMs ?? 0) / 60000)} 分钟</b></span>
+            <span class="ar-chip">日期 <b>${esc((meta.startedAt ?? s.meta?.generatedAt ?? '').slice(0, 10))}</b></span>
+          </div>
+        </div>
+        <div class="ar-card"><h2>排行榜 <small>按 bb/100（每 100 手赢多少个大盲）排序 · 细线是 95% 置信区间，跨过中线说明还分不出高下</small></h2>${rows}</div>
+        <div class="ar-card"><h2>性格速写 <small>Highlights</small></h2><div class="ar-hl">${hl}</div></div>
+        <div class="ar-card"><h2>打法画像 <small>Playing style</small></h2><div class="ar-scroll"><table class="ar-t">
+          <tr><th>角色</th><th>VPIP 入池</th><th>PFR 加注</th><th>AF 激进</th><th>WTSD 摊牌</th><th>C-bet</th><th>面对下注弃牌</th><th>摊牌胜率</th><th>诈唬（占后程下注）</th><th>诈唬成功</th><th>被抓</th><th>最大底池</th><th>全下</th>${tour ? '<th>平均名次</th><th>冠军</th>' : ''}</tr>
+          ${style}</table></div></div>
+        <div class="ar-card"><h2>成本与速度 <small>Tokens · speed · reliability</small></h2><div class="ar-scroll"><table class="ar-t">
+          <tr><th>模型</th><th>Token</th><th>每手</th>${hasCost ? '<th>费用</th>' : ''}<th>平均思考</th><th>决策次数</th><th>回退</th></tr>
+          ${cost}</table></div></div>
+        <div class="ar-card"><h2>指标说明</h2><ul class="ar-notes">
+          <li><b>诈唬</b>：转牌或河牌下注 / 加注时，手牌对一手随机牌的胜率低于 35%；<b>诈唬成功</b>：所有人弃牌、诈唬者拿下底池；<b>被抓</b>：诈唬后打到摊牌并且输了。</li>
+          <li><b>VPIP / PFR</b>：翻牌前主动入池 / 加注的比例；<b>AF</b>：翻牌后（下注 + 加注）÷ 跟注；<b>WTSD</b>：看到翻牌后打到摊牌的比例；<b>C-bet</b>：翻牌前最后加注者在翻牌圈继续下注的比例。</li>
+          <li><b>回退</b>：模型调用失败或超时，由程序按胜率代打的决策（计入该模型成绩）。Token 来自各接口返回的 usage。</li>
+          <li>运行 ID <code>${esc(meta.runId ?? '')}</code> · 生成于 ${esc(s.meta?.generatedAt ?? '')} · 用 <code>npm run arena</code> 自己跑一场。</li>
+        </ul></div>`;
+    }
+
+    fetch(src, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then(render)
+      .catch(() => {
+        root.innerHTML = '<div class="ar-empty">还没有擂台数据。先跑一场：<code>npm run arena -- --hands 100</code></div>';
+      });
+  </script>
+</body>
+</html>

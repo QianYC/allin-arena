@@ -1,4 +1,6 @@
 // Settings panel: game rules, AI roster (models, personas, art, stickers), sticker set and model endpoint.
+import { openSetup } from './setup.js';
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
@@ -109,14 +111,15 @@ function family(m) {
   const head = id.split(/[-_.\d]/)[0];
   return head || '其他';
 }
-function modelSelect(label, pathStr, { kind = 'chat', withProviders = false } = {}) {
-  // AI seats may use another provider: the option value is then "provider::model".
-  const base = pathStr.replace(/\.model$/, '');
-  const prov = withProviders ? get(draft, `${base}.provider`) : null;
+function modelSelect(label, pathStr, { kind = 'chat', withProviders = false, providerPath } = {}) {
+  // AI seats (and the quick-reply model) may use another provider: the option value is then "provider::model",
+  // stored as <base>.provider (or providerPath). "demo" = 体验模式, no model call.
+  const provPath = withProviders ? (providerPath ?? `${pathStr.replace(/\.model$/, '')}.provider`) : null;
+  const prov = provPath ? get(draft, provPath) : null;
   const value = prov ? `${prov}::${get(draft, pathStr) ?? ''}` : String(get(draft, pathStr) ?? '');
   const list = models.filter(kind === 'image' ? isImageModel : isChatModel);
   // A provider model is listed in its own group below, not among the default endpoint's models.
-  const all = value && !prov && !list.includes(value) ? [value, ...list] : list;
+  const all = value && value !== 'demo' && !prov && !list.includes(value) ? [value, ...list] : list;
   const groups = new Map();
   for (const m of all) {
     const f = family(m);
@@ -131,8 +134,9 @@ function modelSelect(label, pathStr, { kind = 'chat', withProviders = false } = 
       const all = prov === name && !ids.includes(get(draft, pathStr)) ? [get(draft, pathStr), ...ids] : ids;
       opts += `<optgroup label="${esc(name)}（独立提供方）">${all.map((m) => `<option value="${esc(`${name}::${m}`)}" ${`${name}::${m}` === value ? 'selected' : ''}>${esc(m)}</option>`).join('')}</optgroup>`;
     }
-  const hint = models.length ? '' : '<small>还没读到模型列表：到「模型接口」页点「测试连接」</small>';
-  return `<label class="sf">${label}<select data-model="${esc(pathStr)}">${value ? '' : '<option value="" selected>（请选择）</option>'}${opts}<option value="${CUSTOM}">✎ 自定义模型 id…</option></select>${hint}</label>`;
+  if (withProviders) opts += `<option value="demo" ${value === 'demo' ? 'selected' : ''}>🎭 体验模式（不调用模型）</option>`;
+  const hint = models.length || Object.keys(providerModels).length ? '' : '<small>还没读到模型列表：到「模型接口」页点「测试连接」</small>';
+  return `<label class="sf">${label}<select data-model="${esc(pathStr)}" ${provPath ? `data-provider="${esc(provPath)}"` : ''}>${value ? '' : '<option value="" selected>（请选择）</option>'}${opts}<option value="${CUSTOM}">✎ 自定义模型 id…</option></select>${hint}</label>`;
 }
 
 // ---------------------------------------------------------------- tabs
@@ -148,7 +152,7 @@ function gameTab() {
     ${field('AI 最短行动展示（毫秒）', 'minActionDelayMs', { type: 'number' })}
     ${field('自动发下一手（毫秒，0 = 手动）', 'autoNextHandMs', { type: 'number' })}
     ${field('观战每手间隔（毫秒）', 'spectateDelayMs', { type: 'number' })}
-    ${modelSelect('快速发言用的模型', 'quickReplyModel')}
+    ${modelSelect('快速发言用的模型', 'quickReplyModel', { withProviders: true, providerPath: 'quickReplyProvider' })}
   </div>
   <div class="schecks">
     ${field('淘汰赛：筹码归零即出局', 'eliminateBusted', { type: 'bool' })}
@@ -282,9 +286,19 @@ function stickerTab() {
 }
 
 function llmTab() {
-  return `<div class="sgrid">
-    ${field('接口地址（OpenAI Responses 兼容）', 'llm.baseUrl', { attrs: 'placeholder="http://127.0.0.1:4141/v1"' })}
-    ${field('API Key', 'llm.apiKey', { type: 'password', attrs: `placeholder="${hasApiKey ? '已设置，留空不修改' : '留空则用环境变量 LOCAL_API_KEY'}"` })}
+  const demo = draft.llm?.mode === 'demo';
+  const provs = Object.entries(draft.llm?.providers ?? {});
+  return `<div class="wizbar ${demo ? 'demo' : ''}">
+    <div><b>${demo ? '🎭 当前是免 Key 体验模式' : '🔌 已接入大模型'}</b><small>${demo ? '角色按牌风出牌、说预设台词，不调用任何模型。' : `独立提供方：${provs.length ? provs.map(([n, p]) => `${esc(n)}（${esc(p.type ?? 'openai-responses')}）`).join('、') : '无'}`}</small></div>
+    <button type="button" id="openWizard" class="gold">🚀 打开接入向导</button>
+  </div>
+  <p class="snote">向导支持 OpenAI / OpenRouter / Anthropic / DeepSeek / Ollama（本地）/ 其他兼容 OpenAI 的接口，测试连接后自动给每个角色配模型。下面是默认接口（没有指定提供方的角色使用）的手动设置。</p>
+  <div class="sgrid">
+    ${select('运行模式', 'llm.mode', [['', '接入大模型'], ['demo', '免 Key 体验（不调用模型）']])}
+    ${select('默认接口类型', 'llm.type', [['', 'OpenAI Responses（默认）'], ['openai-chat', 'OpenAI Chat Completions'], ['anthropic-messages', 'Anthropic Messages']])}
+    ${field('默认接口地址', 'llm.baseUrl', { attrs: 'placeholder="https://api.openai.com/v1"' })}
+    ${field('API Key', 'llm.apiKey', { type: 'password', attrs: `placeholder="${hasApiKey ? '已设置，留空不修改' : '留空则用下面的环境变量或 LOCAL_API_KEY'}"` })}
+    ${field('或：API Key 环境变量名', 'llm.apiKeyEnv', { attrs: 'placeholder="OPENAI_API_KEY"' })}
     ${field('单次超时（毫秒）', 'llm.timeoutMs', { type: 'number' })}
     ${field('最大输出 token', 'llm.maxOutputTokens', { type: 'number' })}
     ${modelSelect('图像模型（生成立绘 / 表情）', 'imageModel', { kind: 'image' })}
@@ -351,11 +365,10 @@ function render() {
         v = v.trim();
         if (!v) return render();
       }
-      const base = el.dataset.model.replace(/\.model$/, '');
-      if (/^ai\.\d+\.model$/.test(el.dataset.model)) {
+      if (el.dataset.provider) {
         const [prov, id] = v.includes('::') ? v.split('::') : [null, v];
-        if (prov) set(draft, `${base}.provider`, prov);
-        else delete get(draft, base).provider;
+        // null (not a missing key) so that saving removes a top-level setting such as quickReplyProvider.
+        set(draft, el.dataset.provider, prov && id !== 'demo' ? prov : null);
         v = id;
       }
       set(draft, el.dataset.model, v);
@@ -488,6 +501,13 @@ function bindActions(body) {
     $('llmResult').textContent = r.ok ? `可用模型 ${models.length} 个（对话模型 ${models.filter(isChatModel).length} 个，图像模型 ${models.filter(isImageModel).length} 个）` : `失败：${r.error}`;
     if (r.ok) render();
   });
+  $('openWizard')?.addEventListener('click', () => {
+    if (dirty && !confirm('有未保存的修改，打开向导会放弃这些修改。继续吗？')) return;
+    close();
+    models = [];
+    providerModels = {};
+    openSetup({ onDone: () => location.reload() });
+  });
 }
 
 // Generation jobs: refresh only the status lines while the user is typing; rebuild the tab otherwise.
@@ -561,6 +581,8 @@ async function loadModels() {
 
 async function save(andNewGame) {
   const payload = structuredClone(draft);
+  // Blank choices on the 模型接口 tab mean "not set".
+  for (const k of ['mode', 'type', 'apiKeyEnv']) if (payload.llm && payload.llm[k] === '') payload.llm[k] = null;
   for (const a of payload.ai) delete a._new;
   status('保存中…');
   const r = await api('/api/config', { config: payload });
