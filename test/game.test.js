@@ -32,7 +32,8 @@ test('after busting you can spectate until one AI is champion', { timeout: 12000
   for (let tries = 0; tries < 20; tries++) {
     const game = new Game({ ...config(), spectateDelayMs: 1 }, { log: () => {} });
     over = await playUntilOver(game);
-    if (over.type !== 'defeat') continue;
+    // Only a defeat with at least two AIs left leaves something to watch.
+    if (over.type !== 'defeat' || game.table.live().length < 2) continue;
     const champion = new Promise((resolve) => game.on('gameOver', (o) => o.type === 'champion' && resolve(o)));
     assert.equal(game.spectate().ok, true);
     assert.equal(game.say('加油！', 'test').ok, true);

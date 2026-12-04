@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { Table } from '../src/engine.js';
 import { blindSchedule, Game } from '../src/game.js';
 
@@ -20,7 +20,16 @@ function config(ais = 3) {
   };
 }
 
-const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'holdem-test-'));
+// Temp data dirs are removed when the file's tests are done.
+const made = [];
+const tmpDir = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'holdem-test-'));
+  made.push(dir);
+  return dir;
+};
+after(() => {
+  for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });
+});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TOK_A = 'a'.repeat(32);
 
