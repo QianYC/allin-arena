@@ -56,6 +56,20 @@ test('short stack switches to push / fold', () => {
   assert.match(c.text, /全下或弃牌/);
 });
 
+test('a reader bluffs a nit but not a calling station', () => {
+  const view = viewOf(['7c', '2d'], ['As', 'Kh', '9s'], 'flop');
+  const nit = { 0: { hands: 20, vpip: 12, pfr: 8, aggression: 0.8, sawFlopPct: 10, wtsd: 20, won: 1 } };
+  const station = { 0: { hands: 20, vpip: 55, pfr: 5, aggression: 0.4, sawFlopPct: 60, wtsd: 60, won: 3 } };
+  assert.equal(coachAdvice(ai('reader'), legalFree, view, { r: 0.45 }).advice.action, 'check', 'no reads: base bluff 30%');
+  const vsNit = coachAdvice(ai('reader'), legalFree, view, { r: 0.45, stats: nit });
+  assert.ok(['raise', 'allin'].includes(vsNit.advice.action), `vs nit: ${vsNit.advice.action}`);
+  assert.match(vsNit.text, /很紧/);
+  const vsStation = coachAdvice(ai('reader'), legalFree, view, { r: 0.2, stats: station });
+  assert.equal(vsStation.advice.action, 'check');
+  assert.match(vsStation.text, /跟注站/);
+  assert.match(coachAdvice(ai('reader'), legalFree, view, { r: 0.5, stats: { 0: { ...nit[0], hands: 2 } } }).text, /数据还不够/);
+});
+
 test('table stats from hand records', () => {
   const rec = {
     log: [

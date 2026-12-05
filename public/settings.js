@@ -28,6 +28,7 @@ const STYLE_PRESETS = {
   maniac: { vpip: 0.62, pfr: 0.7, agg: 0.9, bluff: 0.55, cbet: 0.85, slow: 0.05, call: 0.55, risk: 0.9, tilt: 0.8, label: '疯子', desc: '极松极凶，频繁诈唬、加注和全下' },
   nit: { vpip: 0.14, pfr: 0.6, agg: 0.35, bluff: 0.12, cbet: 0.4, slow: 0.2, call: 0.2, risk: 0.3, tilt: 0.15, label: '紧弱摸鱼', desc: '大多数时候弃牌，只玩很强的牌，偶尔憋个大诈唬' },
   lag: { vpip: 0.4, pfr: 0.75, agg: 0.8, bluff: 0.4, cbet: 0.75, slow: 0.05, call: 0.4, risk: 0.85, tilt: 0.6, label: '松凶推土机', desc: '出手快、玩得多、爱先手全下施压' },
+  reader: { vpip: 0.28, pfr: 0.65, agg: 0.6, bluff: 0.3, cbet: 0.6, slow: 0.2, call: 0.4, risk: 0.55, tilt: 0.3, label: '读人剥削型', desc: '看对手数据下手：偷紧手、不诈唬跟注站、给疯子设套' },
 };
 const STYLE_SLIDERS = [
   ['vpip', '入池范围（玩前 x% 的起手牌）'],

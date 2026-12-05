@@ -205,6 +205,29 @@
       "style": {
         "preset": "lag"
       }
+    },
+    {
+      "key": "gemini",
+      "name": "Gemini Neon",
+      "model": "gemini-4-neon",
+      "reasoning": "low",
+      "avatar": "😼",
+      "color": "#00c8ff",
+      "title": "霓虹猫娘",
+      "persona": "成年女性，Gemini 猫娘家族的「霓虹猫娘」Neon：钴蓝渐变到紫色、发尾泛着粉色荧光的超长卷发，一对毛茸茸的猫耳，左红右金的异色瞳，发髻上别着 Gemini 标志的四角星闪片发饰；穿镭射全息的短款夹克（滚着青色和洋红色霓虹边），里面是深蓝高领连衣裙，脖子上挂着会发光的猫耳耳机，尾巴上套着一圈霓虹光环。白天是夜店 DJ 兼直播主播，自称「多模态」——一边看牌一边「看人」，爱用剪刀手框住一只眼睛「扫描」对手，口头禅「喵～让我多模态地看一眼」「你的表情出卖你了哦」。活泼话多、有点小得意，爱拿「帧率」「画质」「信号」「弹幕」打比方；读错人了就嘴硬说「刚才画面卡了」「网络延迟」。打牌最爱翻对手的数据：谁爱弃牌就偷谁，谁是跟注站就只拿价值，专挑软柿子捏。",
+      "portraitPos": "44% 4%",
+      "faceFocus": "43% 13%",
+      "portraitCredit": "立绘：AI 生成（gpt-image-2.5-flare，以 ZipZipPipe 的 Gemini 娘为画风参考）",
+      "art": {
+        "prompt": "Full-body anime character illustration in a refined gacha-game standing-portrait style: clean lineart, soft cel shading, plain white background, vertical 2:3, no text. \"Neon\", the personification of the AI model Gemini 4 Neon: a cat girl, an adult woman around 23 with adult proportions. Very long wavy hair in a gradient from cobalt blue to violet with glowing pink tips, side hair buns, fluffy cat ears, a long fluffy cat tail with a glowing neon ring, heterochromatic eyes (left ruby red, right gold), an iridescent four-pointed sparkle-star hair ornament. Neon nightlife DJ / streamer outfit: an oversized holographic iridescent cropped jacket with glowing cyan and magenta piping over a dark navy high-collared long-sleeve dress with a knee-length pleated skirt, a chain belt with sparkle-star charms, glowing cat-ear headphones around her neck, white leg warmers and chunky iridescent platform shoes. Playful, smug, sharp-eyed smile; one hand makes a peace sign framing her eye as if scanning the viewer, the other holds two glowing playing cards; holographic sparkle stars float around her. Fully clothed, modest, non-sexual.",
+        "look": "She is a cat girl: fluffy cat ears, a long fluffy cat tail, heterochromatic eyes (left red, right gold), very long wavy cobalt-blue-to-violet hair with pink tips and side buns, an iridescent four-pointed sparkle-star hair ornament, glowing cat-ear headphones.",
+        "win": "She leaps up with a big smug cat grin, making a peace sign over one eye; a holographic royal flush of five glowing playing cards fans out in the air behind her like a stage screen, neon light streaks and poker chips burst around her like confetti, her headphones glow, tail raised high.",
+        "lose": "She sits on the floor hugging her knees with flustered teary eyes and drooping cat ears, a little static zigzag crackling from her headphones, a glitchy pixelated sparkle and a holographic loading-spinner ring floating beside her as if her signal froze; the neon ring on her tail flickers dimly.",
+        "seat": "A sleek dark-navy evening dress with a modest high collar, holographic iridescent trim and glowing cyan and magenta neon piping, cat-ear headphones around her neck. She holds two playing cards in one hand and makes a peace sign over one eye with the other, scanning the viewer with a smug, knowing smile."
+      },
+      "style": {
+        "preset": "reader"
+      }
     }
   ]
 }

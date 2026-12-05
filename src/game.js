@@ -636,7 +636,7 @@ export class Game extends EventEmitter {
               },
               get_player_stats: () => this.playerStats(p.seat),
             };
-      const coach = coachAdvice(p, legal, view, { tilt: p.tilt ?? 0 });
+      const coach = coachAdvice(p, legal, view, { tilt: p.tilt ?? 0, stats: STYLE_PRESETS[p.style?.preset]?.reads ? this.playerStats(p.seat) : undefined });
       const d = await aiDecide(this.config.llm, p, legal, view, this.recent.slice(-5), this.log, earlier, run, coach);
       if (current()) {
         const st = this.statFor(p);

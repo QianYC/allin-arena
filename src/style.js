@@ -16,6 +16,8 @@ export const STYLE_PRESETS = {
   maniac: { label: '疯子', desc: '极松极凶，频繁诈唬、加注和全下，用压力逼对手犯错', vpip: 0.62, pfr: 0.7, agg: 0.9, bluff: 0.55, cbet: 0.85, slow: 0.05, call: 0.55, risk: 0.9, tilt: 0.8, sizing: 'overbet' },
   nit: { label: '紧弱摸鱼', desc: '大多数时候弃牌摸鱼，只玩很强的牌；偶尔憋一个大诈唬吓人', vpip: 0.14, pfr: 0.6, agg: 0.35, bluff: 0.12, cbet: 0.4, slow: 0.2, call: 0.2, risk: 0.3, tilt: 0.15, sizing: 'standard' },
   lag: { label: '松凶推土机', desc: '出手快、玩得多、爱先手全下施压，筹码一短就推', vpip: 0.4, pfr: 0.75, agg: 0.8, bluff: 0.4, cbet: 0.75, slow: 0.05, call: 0.4, risk: 0.85, tilt: 0.6, sizing: 'overbet' },
+  // reads: the coach looks at the opponents' stats (get_player_stats data) and bends the numbers per opponent type.
+  reader: { label: '读人剥削型', desc: '盯着对手的数据下手：专偷爱弃牌的紧手，对跟注站只拿价值不诈唬，遇到疯子就设套等他撞上来', vpip: 0.28, pfr: 0.65, agg: 0.6, bluff: 0.3, cbet: 0.6, slow: 0.2, call: 0.4, risk: 0.55, tilt: 0.3, sizing: 'mixed', reads: true },
 };
 export const STYLE_KEYS = ['vpip', 'pfr', 'agg', 'bluff', 'cbet', 'slow', 'call', 'risk', 'tilt'];
 export const SIZINGS = { small: '小额试探（约 1/3–1/2 底池）', standard: '标准（约 2/3 底池）', overbet: '超额下注（约 1–1.5 倍底池）', mixed: '大小混着用' };
@@ -38,6 +40,46 @@ export function styleOf(player, tilt = 0) {
     out.risk = clamp01(out.risk + 0.3 * tilt);
   }
   return out;
+}
+
+// ---------------------------------------------------------------- reading opponents (reader preset)
+// Classifies the opponents still in the hand from their stats (computeTableStats shape, seat → stats) and bends the
+// style: calling stations → no bluffs, bigger value bets; maniacs → trap and call down; nits → steal more, respect bets.
+const MIN_READ_HANDS = 5;
+export function opponentType(st) {
+  if (!st || st.hands < MIN_READ_HANDS) return null;
+  if (st.vpip >= 40 && st.aggression >= 1.5) return 'maniac';
+  if ((st.vpip >= 40 && st.aggression < 1.2) || (st.wtsd >= 50 && st.vpip >= 30)) return 'station';
+  if (st.vpip <= 18) return 'nit';
+  return 'regular';
+}
+function readOpponents(style, view, seat, stats) {
+  const live = view.players.filter((p) => p.inHand && !p.folded && p.seat !== seat);
+  const reads = live.map((p) => ({ p, st: stats?.[p.seat], type: opponentType(stats?.[p.seat]) })).filter((x) => x.type);
+  if (!reads.length) return { style, lines: [`你在读人，但对手的数据还不够（不到 ${MIN_READ_HANDS} 手）：先按基本参数打，多观察谁松谁紧。`] };
+  const s = { ...style };
+  const who = (type) => reads.filter((x) => x.type === type);
+  const desc = ({ p, st }) => `${p.name}（入池 ${st.vpip}%、激进度 ${st.aggression}、摊牌率 ${st.wtsd}%）`;
+  let line;
+  if (who('station').length) {
+    s.bluff *= 0.35;
+    s.cbet *= 0.6;
+    s.slow *= 0.5;
+    s.sizing = 'overbet';
+    line = `读人：${who('station').map(desc).join('、')} 是跟注站——别诈唬，有牌就下重注拿价值。`;
+  } else if (who('maniac').length) {
+    s.slow = clamp01(s.slow + 0.3);
+    s.call = clamp01(s.call + 0.2);
+    s.bluff *= 0.5;
+    s.agg *= 0.8;
+    line = `读人：${who('maniac').map(desc).join('、')} 打得很疯——让他先下注，好牌慢打等他撞上来，中等牌也可以多跟。`;
+  } else if (who('nit').length === reads.length) {
+    s.bluff = clamp01(s.bluff * 2 + 0.1);
+    s.cbet = clamp01(s.cbet + 0.2);
+    s.call *= 0.6;
+    line = `读人：${reads.map(desc).join('、')} 很紧——多偷多诈唬；但对方真下重注时多半有牌，别硬跟。`;
+  } else line = `读人：${reads.map(desc).join('、')} 打得比较正常，按基本参数打。`;
+  return { style: s, lines: [line] };
 }
 
 // ---------------------------------------------------------------- preflop hand ranking (Chen formula → percentile)
@@ -89,16 +131,22 @@ function sizeFor(style, legal, r) {
 }
 
 // Returns { text, r, advice: { action, amount? }, strength } — advice is a suggestion, the model decides.
-export function coachAdvice(player, legal, view, { tilt = 0, r = Math.random(), opponents } = {}) {
-  const style = styleOf(player, tilt);
+// stats: opponents' table stats (seat → computeTableStats entry), used by styles that read opponents.
+export function coachAdvice(player, legal, view, { tilt = 0, r = Math.random(), opponents, stats } = {}) {
+  let style = styleOf(player, tilt);
   if (!style) return null;
+  const lines = [];
+  if (STYLE_PRESETS[style.preset]?.reads) {
+    const read = readOpponents(style, view, player.seat, stats);
+    style = read.style;
+    lines.push(...read.lines);
+  }
   const me = view.players[player.seat];
   const hole = me.hole;
   const bb = view.bigBlind;
   const live = opponents ?? Math.max(1, view.players.filter((p) => p.inHand && !p.folded && p.seat !== player.seat).length);
   const potOdds = legal.toCall > 0 ? legal.toCall / (legal.pot + legal.toCall) : 0;
   const stackBB = (me.stack + me.bet) / bb;
-  const lines = [];
   let advice;
   let strength;
   const raiseTo = (to) => ({ action: legal.canRaise ? 'raise' : legal.canCall ? 'call' : 'check', amount: legal.canRaise ? Math.max(legal.minTo, Math.min(legal.maxTo, Math.round(to))) : undefined });
