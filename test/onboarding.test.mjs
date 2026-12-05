@@ -173,9 +173,11 @@ test('demo mode: decisions follow the style coach, lines are canned, nothing tou
       if (d.say) assert.ok(CANNED.grok[{ raise: 'raise', allin: 'allin', check: 'check', call: 'call', fold: 'fold' }[d.action]].includes(d.say) || CANNED.grok.bigWin.includes(d.say) || CANNED.grok.badBeat.includes(d.say), d.say);
       if (d.emote) assert.ok(['smug', 'shock'].includes(d.emote));
     }
-    // Talk about half the time, not always.
+    // Talk about half the time, not always (seeded, so the count does not depend on luck).
+    let seed = 12345;
+    const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
     let said = 0;
-    for (let i = 0; i < 200; i++) if (demoDecision(player, legal, view(), { coach: coachAdvice(player, legal, view()) }).say) said++;
+    for (let i = 0; i < 200; i++) if (demoDecision(player, legal, view(), { coach: coachAdvice(player, legal, view(), { r: rand() }), rand }).say) said++;
     assert.ok(said > 40 && said < 180, `said ${said}/200`);
     // Helper lines (sideline / knock-out / end screens) answer from the canned set.
     const s = await askModel(cfg, { ...player, purpose: 'sideline' }, 'prompt', 2, { demo: { kind: 'sideline', why: '有人点名', mustAnswer: true } });
