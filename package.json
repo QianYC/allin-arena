@@ -1,6 +1,6 @@
 {
   "name": "allin-arena",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local No-Limit Texas Hold'em: you (and LAN friends) vs 1-9 LLM-driven characters, with personas, stickers, table talk, procedural BGM and optional Slack play.",
   "license": "MIT",
   "private": true,
